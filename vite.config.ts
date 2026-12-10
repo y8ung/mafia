@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/اسم-المستودع/',   // ← أضف هذا السطر فقط
+base: '/mafia/',
     plugins: [
       react(),
       tailwindcss(),
