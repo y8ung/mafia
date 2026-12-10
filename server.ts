@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import express from 'express';
+import cors from 'cors';
 
 export interface SyndicateMember {
   id: string;
@@ -303,6 +304,11 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+  app.use(cors({
+    origin: 'https://y8ung.github.io',
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  }));
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/discord/status', async (_req, res) => {
