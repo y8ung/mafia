@@ -6,6 +6,8 @@ import { ScrollArtifact } from './components/ScrollArtifact';
 import { getCopy, type Language, type ThemeMode } from './i18n';
 import type { RosterPayload } from './types/roster';
 
+const API_BASE = 'https://mafia-e6uj.onrender.com';
+
 const EMPTY_ROSTER: RosterPayload = {
   guildId: null,
   guildName: 'Mafia Family',
@@ -47,7 +49,7 @@ export default function App() {
 
   const fetchSyncedMembers = useCallback(async () => {
     try {
-      const res = await fetch('/api/members');
+      const res = await fetch(`${API_BASE}/api/members`);
       if (!res.ok) return;
       const data = (await res.json()) as RosterPayload;
       if (Array.isArray(data.members)) {
@@ -85,7 +87,6 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="stage-canvas relative min-h-screen w-full text-neutral-950 transition-colors duration-250 dark:text-neutral-100">
-        {/* Minimal Discreet Utility Controls: Theme + Language */}
         <motion.div
           dir="ltr"
           initial={{ opacity: 0, y: -10 }}
