@@ -12,6 +12,7 @@ import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type { SyndicateMember } from '../types/roster';
 import { PhysicalButton, PhysicalLink, triggerHaptic } from './PhysicalControl';
+import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
 interface ScrollArtifactProps {
   lang: Language;
@@ -172,14 +173,12 @@ function RosterMemberRow({
         aria-label={`${member.displayName} (@${member.username}) — ${copyUsernameHint}`}
         className="group relative -mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-sm px-3 py-5 text-start transition-colors duration-150 hover:bg-neutral-950/[0.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white"
       >
-        {/* Subtle cursor/touch light sheen */}
         <motion.span
           aria-hidden="true"
           style={{ backgroundImage: spotlight }}
           className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-active:opacity-100"
         />
 
-        {/* Tactile press ripple */}
         {ripple && (
           <motion.span
             key={ripple.id}
@@ -288,7 +287,6 @@ export function ScrollArtifact({
   const dragOriginY = useRef<number | null>(null);
   const dragDidMove = useRef(false);
 
-  // Normalized pointer, gyroscope tilt, and accelerometer inertia coordinates
   const rawPointerX = useMotionValue(0);
   const rawPointerY = useMotionValue(0);
   const rawGyroX = useMotionValue(0);
@@ -325,7 +323,6 @@ export function ScrollArtifact({
   const smoothPullY = useSpring(rawPullY, { stiffness: 280, damping: 26, mass: 0.7 });
   const closedFactor = useSpring(closedFactorTarget, { stiffness: 105, damping: 22 });
 
-  // 3D physical tilt & spatial drift (stronger when held as a closed scroll, balanced when reading open)
   const rotateY = useTransform([smoothX, closedFactor], ([v, c]) =>
     prefersReducedMotion ? 0 : (v as number) * (2.6 + (c as number) * 10.4),
   );
@@ -345,13 +342,11 @@ export function ScrollArtifact({
   const sealPullY = useTransform(smoothPullY, (p) => Math.max(-6, p * 0.35));
   const captionPullY = useTransform(smoothPullY, (p) => Math.max(0, p * 0.45));
 
-  // Architectural frame parallax depth
   const outerFrameX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 7));
   const outerFrameY = useTransform(smoothY, (v) => (prefersReducedMotion ? 0 : -v * 7));
   const innerFrameX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 14));
   const innerFrameY = useTransform(smoothY, (v) => (prefersReducedMotion ? 0 : -v * 14));
 
-  // Silk ribbon physical sway & seal highlight
   const ribbonTilt = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 6));
   const sheenPercent = useTransform(smoothX, [-1.4, 1.4], [12, 88]);
   const sealSheenX = useTransform(smoothX, [-1.4, 1.4], [18, 82]);
@@ -359,17 +354,14 @@ export function ScrollArtifact({
   const rodSheenBg = useMotionTemplate`linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) ${sheenPercent}%, transparent 100%)`;
   const sealSheenBg = useMotionTemplate`radial-gradient(circle at ${sealSheenX}% ${sealSheenY}%, rgba(255,255,255,0.28), transparent 62%)`;
 
-  // Live rubber-band peek height when pulling closed scroll downward
   const closedCoreHeight = useTransform([smoothPullY, closedFactor], ([p, c]) =>
     (c as number) * (22 + Math.max(0, Math.min(48, (p as number) * 0.55))),
   );
 
-  // Dynamic ambient shadow offset opposite to virtual light
   const shadowOffsetX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 20));
   const shadowOffsetY = useTransform(smoothY, (v) => (prefersReducedMotion ? 18 : 22 - v * 14));
   const dynamicShadow = useMotionTemplate`${shadowOffsetX}px ${shadowOffsetY}px 44px rgba(0,0,0,0.26)`;
 
-  // Phone Gyroscope + Accelerometer Inertia (with automatic iOS permission unlock on first tap)
   useEffect(() => {
     if (prefersReducedMotion || typeof window === 'undefined') return;
 
@@ -389,7 +381,6 @@ export function ScrollArtifact({
       if (baselineBeta === null) baselineBeta = event.beta;
       if (baselineGamma === null) baselineGamma = event.gamma;
 
-      // Gently adapt baseline so shifting posture re-centers naturally over time
       baselineBeta = baselineBeta * 0.992 + event.beta * 0.008;
       baselineGamma = baselineGamma * 0.992 + event.gamma * 0.008;
 
@@ -408,7 +399,6 @@ export function ScrollArtifact({
       let ax = event.acceleration?.x ?? null;
       let ay = event.acceleration?.y ?? null;
 
-      // Fallback to high-pass filtered gravity-included acceleration if linear acceleration is unavailable
       if ((ax == null || ay == null) && event.accelerationIncludingGravity) {
         const gx = event.accelerationIncludingGravity.x;
         const gy = event.accelerationIncludingGravity.y;
@@ -425,7 +415,6 @@ export function ScrollArtifact({
       if (ax == null || ay == null) return;
       if (Math.abs(ax) < 0.12 && Math.abs(ay) < 0.12) return;
 
-      // Scroll lags opposite to sudden phone movement for realistic suspended inertia
       const impulseX = Math.max(-0.9, Math.min(0.9, -ax * 0.18));
       const impulseY = Math.max(-0.9, Math.min(0.9, ay * 0.18));
 
@@ -472,7 +461,6 @@ export function ScrollArtifact({
           attachSensors();
         }
       } catch {
-        // Ignore if user denied or browser blocked sensor permission
       }
     };
 
@@ -527,7 +515,6 @@ export function ScrollArtifact({
     }
   };
 
-  // Physical pull-to-open / pull-to-close gesture on the rods & clasp
   const handlePullPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     dragOriginY.current = e.clientY;
     dragDidMove.current = false;
@@ -535,7 +522,6 @@ export function ScrollArtifact({
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore if pointer capture is unavailable
     }
   };
 
@@ -564,7 +550,6 @@ export function ScrollArtifact({
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
     } catch {
-      // Ignore
     }
 
     if (!isOpen && delta >= 44) {
@@ -647,7 +632,6 @@ export function ScrollArtifact({
       onPointerCancel={handleStagePointerEnd}
       className="perspective-stage relative flex min-h-screen w-full flex-col items-center justify-center px-4 pt-20 pb-16 sm:px-6"
     >
-      {/* Subtle Architectural Frame Lines with Parallax Depth */}
       <motion.div
         aria-hidden="true"
         initial={{ opacity: 0, scale: 0.98 }}
@@ -665,7 +649,6 @@ export function ScrollArtifact({
         className="pointer-events-none fixed inset-7 border border-black/[0.03] dark:border-white/[0.03] sm:inset-12"
       />
 
-      {/* Top Archival Kicker (visible when closed) */}
       <AnimatePresence initial={false}>
         {!isOpen && (
           <motion.span
@@ -681,7 +664,6 @@ export function ScrollArtifact({
         )}
       </AnimatePresence>
 
-      {/* Unified 3D Physical Scroll Assembly */}
       <motion.div
         initial={{ opacity: 0, y: 22, scale: 0.96 }}
         animate={{
@@ -706,7 +688,6 @@ export function ScrollArtifact({
         }}
         className="preserve-3d relative w-full will-change-transform"
       >
-        {/* Top Scroll Rod with Turned Finials */}
         <motion.button
           type="button"
           onClick={handleRodClick}
@@ -724,7 +705,6 @@ export function ScrollArtifact({
         >
           <ScrollFinial side="left" />
           <div className="scroll-rod-top relative h-10 flex-1 overflow-hidden border-y border-neutral-400 shadow-[0_8px_22px_rgba(0,0,0,0.18)] transition-all duration-200 group-hover:brightness-105 dark:border-neutral-700 dark:shadow-[0_10px_28px_rgba(0,0,0,0.8)] sm:h-11">
-            {/* Rolling cylinder highlight */}
             <motion.span
               aria-hidden="true"
               initial={false}
@@ -744,7 +724,6 @@ export function ScrollArtifact({
           <ScrollFinial side="right" />
         </motion.button>
 
-        {/* Center Matte Black Ribbon & Fedora Wax Seal */}
         <AnimatePresence>
           {!isOpen && (
             <motion.button
@@ -778,16 +757,14 @@ export function ScrollArtifact({
               }}
               className="group absolute top-1/2 left-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
             >
-              {/* Black Silk Ribbon Strap with Tapered Ends & Sway Physics */}
               <motion.div
                 aria-hidden="true"
                 style={{ rotateZ: ribbonTilt }}
                 className="absolute h-28 w-14 origin-top border-x border-white/15 bg-gradient-to-r from-neutral-950 via-neutral-800 to-neutral-950 shadow-[0_0_26px_rgba(0,0,0,0.55)] [clip-path:polygon(0%_0%,100%_0%,100%_94%,50%_87%,0%_94%)] sm:h-32 sm:w-16"
               />
-              {/* Fedora Wax Seal Medallion with Specular Light Glint */}
               <div className="relative overflow-hidden rounded-full border border-neutral-800 bg-black p-1 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-white/20 transition-all duration-200 group-hover:ring-white/60 dark:border-neutral-500 dark:shadow-[0_14px_42px_rgba(0,0,0,0.92)]">
                 <img
-                  src="/src/assets/images/mafia_fedora_seal_1796937278161.jpg"
+                  src={fedoraSeal}
                   alt={copy.title}
                   referrerPolicy="no-referrer"
                   className="h-20 w-20 rounded-full object-cover grayscale contrast-125 transition-transform duration-200 group-hover:scale-105 sm:h-24 sm:w-24"
@@ -802,7 +779,6 @@ export function ScrollArtifact({
           )}
         </AnimatePresence>
 
-        {/* Closed Roll Core Seam (stretches physically when pulled) */}
         <motion.div
           initial={false}
           animate={
@@ -814,7 +790,6 @@ export function ScrollArtifact({
           className="closed-roll-core mx-6 overflow-hidden border-x border-neutral-400 dark:border-neutral-700 sm:mx-8"
         />
 
-        {/* Unfurling & Rolling Parchment Body */}
         <motion.div
           initial={false}
           animate={
@@ -852,7 +827,6 @@ export function ScrollArtifact({
             }}
             className="scroll-sheet relative mx-3 origin-top border-x border-neutral-300 p-3 text-neutral-950 dark:border-neutral-800 dark:text-neutral-100 sm:mx-7 sm:p-6"
           >
-            {/* Inner Archival Frame with Animated Corner Brackets */}
             <div className="relative border border-neutral-200 px-4 py-9 dark:border-neutral-800 sm:px-12 sm:py-14">
               <motion.span
                 aria-hidden="true"
@@ -879,7 +853,6 @@ export function ScrollArtifact({
                 className="pointer-events-none absolute right-2 bottom-2 h-3 w-3 border-r border-b border-neutral-400 dark:border-neutral-600"
               />
 
-              {/* Scroll Header (click crest to close) */}
               <motion.div
                 initial={false}
                 animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
@@ -896,7 +869,7 @@ export function ScrollArtifact({
                   className="cursor-pointer rounded-full border border-neutral-300 bg-black p-0.5 shadow-sm ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:ring-white/10 dark:focus-visible:outline-white"
                 >
                   <img
-                    src="/src/assets/images/mafia_fedora_seal_1796937278161.jpg"
+                    src={fedoraSeal}
                     alt={copy.title}
                     referrerPolicy="no-referrer"
                     className="h-16 w-16 rounded-full object-cover grayscale contrast-125 sm:h-18 sm:w-18"
@@ -942,7 +915,6 @@ export function ScrollArtifact({
                 </p>
               </motion.div>
 
-              {/* Discord Server Members List */}
               {isLoading ? (
                 <motion.div
                   animate={{ opacity: [0.4, 1, 0.4] }}
@@ -987,7 +959,6 @@ export function ScrollArtifact({
                 </ul>
               )}
 
-              {/* Discord Invite Link at End of Scroll */}
               <motion.div
                 initial={false}
                 animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
@@ -1017,7 +988,6 @@ export function ScrollArtifact({
           </motion.div>
         </motion.div>
 
-        {/* Bottom Scroll Rod with Turned Finials (Pull down to open, pull up to close) */}
         <motion.button
           type="button"
           onClick={handleRodClick}
@@ -1038,7 +1008,6 @@ export function ScrollArtifact({
         >
           <ScrollFinial side="left" />
           <div className="scroll-rod-bottom relative h-10 flex-1 overflow-hidden border-y border-neutral-400 shadow-[0_18px_38px_rgba(0,0,0,0.22)] transition-all duration-200 group-hover:brightness-105 dark:border-neutral-700 dark:shadow-[0_22px_48px_rgba(0,0,0,0.92)] sm:h-11">
-            {/* Counter-rolling cylinder highlight */}
             <motion.span
               aria-hidden="true"
               initial={false}
@@ -1059,7 +1028,6 @@ export function ScrollArtifact({
         </motion.button>
       </motion.div>
 
-      {/* Bottom Prompt: Title + Open/Close Cue */}
       <AnimatePresence mode="wait" initial={false}>
         {!isOpen ? (
           <motion.div
