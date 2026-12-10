@@ -11,6 +11,7 @@ import {
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type { SyndicateMember } from '../types/roster';
+import { soundEngine } from '../utils/soundEngine';
 import { PhysicalButton, PhysicalLink, triggerHaptic } from './PhysicalControl';
 import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
@@ -131,6 +132,7 @@ function RosterMemberRow({
   };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    soundEngine.playTapDetent();
     updatePointer(e);
     const rect = rowRef.current?.getBoundingClientRect();
     if (rect) {
@@ -164,6 +166,11 @@ function RosterMemberRow({
         ref={rowRef}
         type="button"
         onClick={() => onCopy(member)}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') {
+            soundEngine.playHoverTick();
+          }
+        }}
         onPointerMove={updatePointer}
         onPointerDown={handlePointerDown}
         whileHover={{ x: isRtl ? -4 : 4 }}
@@ -286,6 +293,7 @@ export function ScrollArtifact({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragOriginY = useRef<number | null>(null);
   const dragDidMove = useRef(false);
+  const lastPullStep = useRef(0);
 
   const rawPointerX = useMotionValue(0);
   const rawPointerY = useMotionValue(0);
@@ -482,6 +490,55 @@ export function ScrollArtifact({
     };
   }, [prefersReducedMotion, rawGyroX, rawGyroY, rawGyroRoll, rawInertiaX, rawInertiaY]);
 
+  // Continuous physical motion sound synced to pointer, gyroscope, and phone inertia velocity
+  useEffect(() => {
+    if (prefersReducedMotion || typeof window === 'undefined') return;
+
+    const unlockAudio = () => {
+      soundEngine.unlock();
+    };
+
+    window.addEventListener('pointerdown', unlockAudio, { once: true, passive: true });
+    window.addEventListener('touchstart', unlockAudio, { once: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { once: true, passive: true });
+
+    let prevX = smoothX.get();
+    let prevY = smoothY.get();
+    let rafId: number | null = null;
+
+    const flushMotion = () => {
+      rafId = null;
+      const curX = smoothX.get();
+      const curY = smoothY.get();
+      const speed = Math.hypot(curX - prevX, curY - prevY);
+      prevX = curX;
+      prevY = curY;
+      if (speed > 0.0035) {
+        soundEngine.updatePhysicalMotion(speed, curX);
+      }
+    };
+
+    const scheduleFlush = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushMotion);
+      }
+    };
+
+    const unsubX = smoothX.on('change', scheduleFlush);
+    const unsubY = smoothY.on('change', scheduleFlush);
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      unsubX();
+      unsubY();
+    };
+  }, [prefersReducedMotion, smoothX, smoothY]);
+
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
@@ -518,7 +575,10 @@ export function ScrollArtifact({
   const handlePullPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     dragOriginY.current = e.clientY;
     dragDidMove.current = false;
+    lastPullStep.current = 0;
     setIsPressed(true);
+    triggerHaptic(5);
+    soundEngine.playTapDetent();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -530,6 +590,11 @@ export function ScrollArtifact({
     const delta = e.clientY - dragOriginY.current;
     if (Math.abs(delta) > 7) {
       dragDidMove.current = true;
+    }
+    const step = Math.trunc(delta / 16);
+    if (step !== lastPullStep.current && Math.abs(delta) > 10) {
+      lastPullStep.current = step;
+      soundEngine.playPullTick(Math.min(1, Math.abs(delta) / 56));
     }
     if (!isOpen) {
       rawPullY.set(Math.max(-12, Math.min(90, delta * 0.65)));
@@ -595,6 +660,7 @@ export function ScrollArtifact({
 
     if (copied) {
       triggerHaptic(10);
+      soundEngine.playCopyChime();
       setCopiedId(member.id);
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
@@ -864,6 +930,7 @@ export function ScrollArtifact({
                   magneticStrength={4}
                   tiltStrength={11}
                   hapticMs={7}
+                  soundMode="none"
                   aria-label={copy.clickToCloseHint}
                   title={copy.clickToCloseHint}
                   className="cursor-pointer rounded-full border border-neutral-300 bg-black p-0.5 shadow-sm ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:ring-white/10 dark:focus-visible:outline-white"
@@ -1046,6 +1113,7 @@ export function ScrollArtifact({
               magneticStrength={4}
               tiltStrength={6}
               hapticMs={10}
+              soundMode="none"
               className="cursor-pointer rounded-sm px-4 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
             >
               <h1 className="relative z-10 font-display text-4xl font-semibold tracking-tight text-neutral-950 text-balance transition-opacity duration-200 hover:opacity-80 dark:text-white sm:text-5xl">

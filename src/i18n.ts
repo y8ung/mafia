@@ -12,6 +12,8 @@ interface CopyBundle {
   discordInviteLabel: string;
   darkLabel: string;
   lightLabel: string;
+  soundOnLabel: string;
+  soundOffLabel: string;
   waitingSyncTitle: string;
   waitingSyncHint: string;
   copiedLabel: string;
@@ -34,6 +36,8 @@ const COPY: Record<Language, CopyBundle> = {
     discordInviteLabel: 'Join the Family on Discord',
     darkLabel: 'Dark',
     lightLabel: 'White',
+    soundOnLabel: 'Sound on',
+    soundOffLabel: 'Sound muted',
     waitingSyncTitle: 'Awaiting Discord Server Sync',
     waitingSyncHint:
       'Set DISCORD_BOT_TOKEN & DISCORD_GUILD_ID in Secrets, or push members from your Discord bot server to POST /api/discord/sync.',
@@ -58,6 +62,8 @@ const COPY: Record<Language, CopyBundle> = {
     discordInviteLabel: 'انضم إلى سيرفر العائلة على ديسكورد',
     darkLabel: 'داكن',
     lightLabel: 'أبيض',
+    soundOnLabel: 'تشغيل الصوت',
+    soundOffLabel: 'كتم الصوت',
     waitingSyncTitle: 'بانتظار المزامنة مع سيرفر ديسكورد',
     waitingSyncHint:
       'أضف DISCORD_BOT_TOKEN و DISCORD_GUILD_ID في الإعدادات، أو أرسل قائمة الأعضاء من بوت ديسكورد إلى POST /api/discord/sync.',

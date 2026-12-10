@@ -14,6 +14,7 @@ import {
   useSpring,
   useTransform,
 } from 'motion/react';
+import { soundEngine } from '../utils/soundEngine';
 
 export function triggerHaptic(ms = 8) {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -25,6 +26,8 @@ export function triggerHaptic(ms = 8) {
   }
 }
 
+export type PhysicalSoundMode = 'tap' | 'toggle-bright' | 'toggle-dark' | 'link' | 'none';
+
 interface SharedPhysicalProps {
   children: ReactNode;
   className?: string;
@@ -33,6 +36,8 @@ interface SharedPhysicalProps {
   sheenColor?: string;
   rippleClassName?: string;
   hapticMs?: number;
+  soundMode?: PhysicalSoundMode;
+  hoverSound?: boolean;
 }
 
 type PhysicalButtonProps = SharedPhysicalProps &
@@ -40,6 +45,25 @@ type PhysicalButtonProps = SharedPhysicalProps &
 
 type PhysicalLinkProps = SharedPhysicalProps &
   Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'>;
+
+function playSoundForMode(mode: PhysicalSoundMode) {
+  switch (mode) {
+    case 'tap':
+      soundEngine.playTapDetent();
+      break;
+    case 'toggle-bright':
+      soundEngine.playToggleSwitch(true);
+      break;
+    case 'toggle-dark':
+      soundEngine.playToggleSwitch(false);
+      break;
+    case 'link':
+      soundEngine.playLinkDepart();
+      break;
+    case 'none':
+      break;
+  }
+}
 
 function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
   const prefersReducedMotion = useReducedMotion();
@@ -76,8 +100,10 @@ function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
     e: ReactPointerEvent<T>,
     el: T | null,
     hapticMs: number,
+    soundMode: PhysicalSoundMode,
   ) => {
     triggerHaptic(hapticMs);
+    playSoundForMode(soundMode);
     onMove(e, el);
     if (!prefersReducedMotion && el) {
       const rect = el.getBoundingClientRect();
@@ -118,7 +144,10 @@ export function PhysicalButton({
   sheenColor = 'rgba(255,255,255,0.18)',
   rippleClassName = 'bg-neutral-950/15 dark:bg-white/20',
   hapticMs = 7,
+  soundMode = 'tap',
+  hoverSound = true,
   onClick,
+  onPointerEnter,
   onPointerMove,
   onPointerDown,
   onPointerUp,
@@ -158,12 +187,18 @@ export function PhysicalButton({
         rotateY,
         transformPerspective: 600,
       }}
+      onPointerEnter={(e) => {
+        if (hoverSound && e.pointerType === 'mouse') {
+          soundEngine.playHoverTick();
+        }
+        onPointerEnter?.(e);
+      }}
       onPointerMove={(e) => {
         onMove(e, ref.current);
         onPointerMove?.(e);
       }}
       onPointerDown={(e) => {
-        onDown(e, ref.current, hapticMs);
+        onDown(e, ref.current, hapticMs, soundMode);
         onPointerDown?.(e);
       }}
       onPointerUp={(e) => {
@@ -212,7 +247,10 @@ export function PhysicalLink({
   sheenColor = 'rgba(255,255,255,0.2)',
   rippleClassName = 'bg-neutral-950/15 dark:bg-white/20',
   hapticMs = 8,
+  soundMode = 'link',
+  hoverSound = true,
   onClick,
+  onPointerEnter,
   onPointerMove,
   onPointerDown,
   onPointerUp,
@@ -250,12 +288,18 @@ export function PhysicalLink({
         rotateY,
         transformPerspective: 700,
       }}
+      onPointerEnter={(e) => {
+        if (hoverSound && e.pointerType === 'mouse') {
+          soundEngine.playHoverTick();
+        }
+        onPointerEnter?.(e);
+      }}
       onPointerMove={(e) => {
         onMove(e, ref.current);
         onPointerMove?.(e);
       }}
       onPointerDown={(e) => {
-        onDown(e, ref.current, hapticMs);
+        onDown(e, ref.current, hapticMs, soundMode);
         onPointerDown?.(e);
       }}
       onPointerUp={(e) => {
