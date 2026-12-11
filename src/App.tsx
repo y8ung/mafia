@@ -8,8 +8,6 @@ import { getCopy, type Language, type ThemeMode } from './i18n';
 import type { RosterPayload } from './types/roster';
 import { soundEngine } from './utils/soundEngine';
 
-// Server that runs Express API (Render). Used as fallback when GitHub Pages
-// cannot serve /api/members (it's a static host).
 const FALLBACK_API_BASE = 'https://mafia-e6uj.onrender.com';
 const DEFAULT_GUILD_ID = '1580323520762744834';
 
@@ -83,10 +81,10 @@ export default function App() {
     try {
       const qs = options?.manual ? '?refresh=1' : '';
 
-      // Order matters:
-      // 1) Same-origin /api/members — works when app is served by Express (Render / local)
-      // 2) Render API — works when frontend is on GitHub Pages
-      // 3) /roster.json — static snapshot bundled at build time (works offline / Render asleep)
+      // Order:
+      // 1) /api/members          -> same origin (works on Render / local dev)
+      // 2) Render API            -> live data when frontend is on GitHub Pages
+      // 3) /roster.json          -> static snapshot bundled at build time
       const endpoints = [
         `/api/members${qs}`,
         `${FALLBACK_API_BASE}/api/members`,
