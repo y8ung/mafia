@@ -8,6 +8,8 @@ import { getCopy, type Language, type ThemeMode } from './i18n';
 import type { RosterPayload } from './types/roster';
 import { soundEngine } from './utils/soundEngine';
 
+// Server that runs Express API (Render). Used as fallback when GitHub Pages
+// cannot serve /api/members (it's a static host).
 const FALLBACK_API_BASE = 'https://mafia-e6uj.onrender.com';
 const DEFAULT_GUILD_ID = '1580323520762744834';
 
@@ -16,8 +18,7 @@ function decodeSnowflakeIso(id: string | null | undefined): string {
   try {
     const ms = Number((BigInt(target) >> 22n) + 1420070400000n);
     if (Number.isFinite(ms)) return new Date(ms).toISOString();
-  } catch {
-  }
+  } catch {}
   return '2026-12-09T20:41:23.758Z';
 }
 
@@ -50,11 +51,8 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
     window.localStorage.setItem('mafia-theme', theme);
   }, [theme]);
 
@@ -78,23 +76,31 @@ export default function App() {
   }, [lang]);
 
   const fetchSyncedMembers = useCallback(async (options?: { manual?: boolean }) => {
-    if (options?.manual) {
-      setIsRefreshing(true);
-    }
+    if (options?.manual) setIsRefreshing(true);
+
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 14_000);
     try {
       const qs = options?.manual ? '?refresh=1' : '';
-      const endpoints = [`/api/members${qs}`, `${FALLBACK_API_BASE}/api/members`];
+
+      // Order matters:
+      // 1) Same-origin /api/members — works when app is served by Express (Render / local)
+      // 2) Render API — works when frontend is on GitHub Pages
+      // 3) /roster.json — static snapshot bundled at build time (works offline / Render asleep)
+      const endpoints = [
+        `/api/members${qs}`,
+        `${FALLBACK_API_BASE}/api/members`,
+        `/roster.json`,
+      ];
+
       let loaded = false;
 
       for (const url of endpoints) {
         try {
-          const res = await fetch(url, { signal: controller.signal });
+          const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
           const contentType = res.headers.get('content-type') ?? '';
-          if (!res.ok || !contentType.includes('application/json')) {
-            continue;
-          }
+          if (!res.ok || !contentType.includes('application/json')) continue;
+
           const data = (await res.json()) as RosterPayload;
           if (Array.isArray(data.members) && data.members.length > 0) {
             setRoster(data);
@@ -103,19 +109,15 @@ export default function App() {
             break;
           }
         } catch {
-          // Try next endpoint
+          // try next endpoint
         }
       }
 
-      if (!loaded) {
-        setHasError(true);
-      }
+      if (!loaded) setHasError(true);
     } finally {
       window.clearTimeout(timeoutId);
       setIsLoading(false);
-      if (options?.manual) {
-        setIsRefreshing(false);
-      }
+      if (options?.manual) setIsRefreshing(false);
     }
   }, []);
 
