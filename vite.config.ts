@@ -54,8 +54,8 @@ export default defineConfig(() => {
           }
         },
       },
-      // NEW: Copy data/roster.json into dist/ so GitHub Pages can serve it as a
-      // static fallback when the Render API is unreachable/asleep.
+      // Extra safety net: also copy data/roster.json -> dist/roster.json
+      // (in addition to the prebuild script that copies to public/).
       {
         name: 'copy-roster-snapshot',
         apply: 'build',
