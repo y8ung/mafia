@@ -465,18 +465,140 @@ async function startServer() {
     res.json({ ok: true, count: members.length, syncedAt: roster.syncedAt });
   });
 
+  const publicDir = path.resolve(process.cwd(), 'public');
+  const distDir = path.resolve(process.cwd(), 'dist');
+
+  const resolveRequestOrigin = (req: express.Request): string => {
+    const rawProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+    const proto = rawProto || req.protocol || 'https';
+    const rawHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim();
+    const host = rawHost || req.get('host') || '';
+    const isLocalHost = !host || /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(host);
+
+    const configured = process.env.APP_URL?.trim();
+    if (isLocalHost && configured && configured !== 'MY_APP_URL') {
+      return configured.replace(/\/+$/, '');
+    }
+    return host ? `${proto}://${host}` : '';
+  };
+
+  const injectAbsoluteSocialMeta = (html: string, req: express.Request): string => {
+    const origin = resolveRequestOrigin(req);
+    if (!origin) {
+      return html;
+    }
+    const reqPath = req.originalUrl.split('?')[0] || '/';
+    const canonicalUrl = `${origin}${reqPath.startsWith('/') ? reqPath : `/${reqPath}`}`;
+    const ogImageUrl = `${origin}/og-banner.jpg`;
+
+    let updated = html
+      .replace(/content="\.\/og-banner\.jpg"/g, `content="${ogImageUrl}"`)
+      .replace(/"image":\s*"\.\/og-banner\.jpg"/g, `"image": "${ogImageUrl}"`)
+      .replace(/href="(?:\.|\/mafia)?\/favicon\.svg"/g, `href="${origin}/favicon.svg"`)
+      .replace(/href="(?:\.|\/mafia)?\/og-banner\.jpg"/g, `href="${ogImageUrl}"`)
+      .replace(/<meta property="og:url" content="\.\/" \/>/g, `<meta property="og:url" content="${canonicalUrl}" />`);
+
+    if (/<link rel="canonical"/i.test(updated)) {
+      updated = updated.replace(
+        /<link rel="canonical" href="[^"]*"\s*\/?>/i,
+        `<link rel="canonical" href="${canonicalUrl}" />`,
+      );
+    } else {
+      updated = updated.replace(
+        /<\/head>/i,
+        `    <link rel="canonical" href="${canonicalUrl}" />\n  </head>`,
+      );
+    }
+
+    return updated;
+  };
+
+  const sendPublicOrDistAsset = (
+    assetName: string,
+    contentType: string,
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    const targetDir = process.env.NODE_ENV === 'production' ? distDir : publicDir;
+    const filePath = path.resolve(targetDir, assetName);
+    if (!filePath.startsWith(targetDir + path.sep)) {
+      next();
+      return;
+    }
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(filePath, (err) => {
+      if (err && !res.headersSent) {
+        next();
+      }
+    });
+  };
+
+  app.get(['/og-banner.jpg', '/mafia/og-banner.jpg'], (req, res, next) =>
+    sendPublicOrDistAsset('og-banner.jpg', 'image/jpeg', req, res, next),
+  );
+  app.get(['/favicon.svg', '/mafia/favicon.svg'], (req, res, next) =>
+    sendPublicOrDistAsset('favicon.svg', 'image/svg+xml', req, res, next),
+  );
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    app.get('*', async (req, res, next) => {
+      const reqPath = req.path;
+      const isViteOrApiPath =
+        reqPath.startsWith('/api/') ||
+        reqPath.startsWith('/@') ||
+        reqPath.startsWith('/src/') ||
+        reqPath.startsWith('/mafia/src/') ||
+        reqPath.startsWith('/mafia/@') ||
+        reqPath.startsWith('/node_modules/') ||
+        Boolean(path.extname(reqPath));
+      if (isViteOrApiPath) {
+        next();
+        return;
+      }
+
+      const ua = String(req.headers['user-agent'] ?? '');
+      const isSocialCrawler =
+        /bot|crawler|spider|discord|slack|twitter|facebook|whatsapp|telegram|imessage|applebot|preview/i.test(
+          ua,
+        );
+      const acceptsHtml = req.headers.accept?.includes('text/html') ?? false;
+      if (!acceptsHtml && !isSocialCrawler) {
+        next();
+        return;
+      }
+
+      try {
+        const indexPath = path.resolve(process.cwd(), 'index.html');
+        const rawHtml = await fs.readFile(indexPath, 'utf8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const finalHtml = injectAbsoluteSocialMeta(transformed, req);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distDir, 'index.html'));
+    app.use('/mafia', express.static(distDir, { index: false }));
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', async (req, res, next) => {
+      try {
+        const rawHtml = await fs.readFile(path.resolve(distDir, 'index.html'), 'utf8');
+        const finalHtml = injectAbsoluteSocialMeta(rawHtml, req);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
+      } catch (err) {
+        next(err);
+      }
     });
   }
 

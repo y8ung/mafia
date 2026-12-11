@@ -49,8 +49,18 @@ export default function App() {
     root.lang = lang;
     root.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.title =
-      lang === 'ar' ? 'عائلة المافيا — السجل الرسمي' : 'Mafia Family — Official Registry';
+      lang === 'ar' ? 'MafiaRegistry — السجل الرسمي' : 'MafiaRegistry — Official Family Registry';
     window.localStorage.setItem('mafia-lang', lang);
+
+    if (typeof window !== 'undefined') {
+      let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (!canonical) {
+        canonical = document.createElement('link');
+        canonical.rel = 'canonical';
+        document.head.appendChild(canonical);
+      }
+      canonical.href = window.location.origin + window.location.pathname;
+    }
   }, [lang]);
 
   const fetchSyncedMembers = useCallback(async (options?: { manual?: boolean }) => {

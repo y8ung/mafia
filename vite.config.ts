@@ -4,12 +4,46 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function resolveStaticSiteBaseUrl(): string {
+  const configured = process.env.SITE_URL?.trim() || '';
+  if (configured) {
+    return configured.replace(/\/+$/, '');
+  }
+  const ghRepo = process.env.GITHUB_REPOSITORY?.trim();
+  if (ghRepo && ghRepo.includes('/')) {
+    const [owner, repo] = ghRepo.split('/');
+    if (owner && repo) {
+      if (repo.toLowerCase() === `${owner.toLowerCase()}.github.io`) {
+        return `https://${owner}.github.io`;
+      }
+      return `https://${owner}.github.io/${repo}`;
+    }
+  }
+  return '';
+}
+
 export default defineConfig(() => {
+  const siteBaseUrl = resolveStaticSiteBaseUrl();
+
   return {
-base: '/mafia/',
+    base: '/mafia/',
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'resolve-social-meta-urls',
+        apply: 'build',
+        transformIndexHtml(html: string) {
+          if (!siteBaseUrl) {
+            return html;
+          }
+          return html
+            .replace(/content="\.\/og-banner\.jpg"/g, `content="${siteBaseUrl}/og-banner.jpg"`)
+            .replace(/"image":\s*"\.\/og-banner\.jpg"/g, `"image": "${siteBaseUrl}/og-banner.jpg"`)
+            .replace(/<meta property="og:url" content="\.\/" \/>/g, `<meta property="og:url" content="${siteBaseUrl}/" />`)
+            .replace(/<\/head>/i, `    <link rel="canonical" href="${siteBaseUrl}/" />\n  </head>`);
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
