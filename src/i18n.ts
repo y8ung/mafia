@@ -1,6 +1,13 @@
 export type Language = 'en' | 'ar';
 export type ThemeMode = 'dark' | 'light';
 
+export interface RuleEntry {
+  id: string;
+  title: string;
+  summary: string;
+  detail: string;
+}
+
 interface CopyBundle {
   title: string;
   subtitle: string;
@@ -41,13 +48,53 @@ interface CopyBundle {
   copyInviteLabel: string;
   backToTopLabel: string;
   filteredCountLabel: (shown: number, total: number) => string;
+  // Section tabs inside the scroll
+  tabRoster: string;
+  tabTopActive: string;
+  tabRules: string;
+  // Server age timer outside the scroll
+  serverTimerKicker: string;
+  serverFoundedPrefix: string;
+  timerUnits: {
+    days: string;
+    hours: string;
+    minutes: string;
+    seconds: string;
+  };
+  timerSoundOn: string;
+  timerSoundOff: string;
+  // Wheel unfurl & resize
+  wheelOpenHint: string;
+  resizeHint: string;
+  resetSizeLabel: string;
+  // Top active stats
+  topActiveHeading: string;
+  topActiveSubheading: string;
+  totalMsgsTodayLabel: string;
+  activeSendersLabel: string;
+  onlineNowLabel: string;
+  msgsTodayCount: (count: number) => string;
+  msgsWeekCount: (count: number) => string;
+  voiceMinsToday: (mins: number) => string;
+  activeJustNow: string;
+  activeMinsAgo: (mins: number) => string;
+  activeHoursAgo: (hours: number) => string;
+  noMessageStatsTitle: string;
+  noMessageStatsHint: string;
+  inductedRosterHeading: string;
+  // Rules menu
+  rulesHeading: string;
+  rulesSubheading: string;
+  copyRulesLabel: string;
+  ruleClausePrefix: (num: number) => string;
+  rulesList: RuleEntry[];
 }
 
 const COPY: Record<Language, CopyBundle> = {
   en: {
-    title: 'Mafia Family',
+    title: 'MafiaRegistry',
     subtitle: 'Official Family Registry',
-    clickToOpen: 'Click or pull scroll to open',
+    clickToOpen: 'Scroll down, pull, or click to open',
     clickToCloseHint: 'Click scroll rod or press Esc to close',
     ledgerKicker: 'Sworn Roster',
     membersLabel: (count, online) => {
@@ -77,8 +124,8 @@ const COPY: Record<Language, CopyBundle> = {
     refreshLabel: 'Refresh roster',
     syncedJustNow: 'Synced just now',
     syncedMinutesAgo: (mins) => `Synced ${mins}m ago`,
-    syncedDateLabel: (dateStr) => `Synced ${dateStr}`,
     syncedHoursAgo: (hours) => `Synced ${hours}h ago`,
+    syncedDateLabel: (dateStr) => `Synced ${dateStr}`,
     pullToOpenHint: 'Release to unroll',
     pullToCloseHint: 'Release to roll up',
     syncErrorHint: 'Unable to reach the registry server.',
@@ -91,11 +138,97 @@ const COPY: Record<Language, CopyBundle> = {
     copyInviteLabel: 'Copy invite link',
     backToTopLabel: 'Back to top',
     filteredCountLabel: (shown, total) => `Showing ${shown} of ${total}`,
+    tabRoster: 'Roster',
+    tabTopActive: 'Top Active',
+    tabRules: 'Rules',
+    serverTimerKicker: 'Server Chronometer',
+    serverFoundedPrefix: 'Founded',
+    timerUnits: {
+      days: 'Days',
+      hours: 'Hours',
+      minutes: 'Min',
+      seconds: 'Sec',
+    },
+    timerSoundOn: 'Chronometer tick on',
+    timerSoundOff: 'Chronometer tick muted',
+    wheelOpenHint: 'Keep scrolling down to unroll',
+    resizeHint: 'Drag edges to resize or corners to scale',
+    resetSizeLabel: 'Reset size',
+    topActiveHeading: 'Top Active Today',
+    topActiveSubheading: 'Daily activity recorded across server channels since 00:00 UTC.',
+    totalMsgsTodayLabel: 'Messages Today',
+    activeSendersLabel: 'Active Members',
+    onlineNowLabel: 'Online Now',
+    msgsTodayCount: (count) => `${count} ${count === 1 ? 'msg' : 'msgs'} today`,
+    msgsWeekCount: (count) => `${count} this week`,
+    voiceMinsToday: (mins) => `${mins}m voice`,
+    activeJustNow: 'Active now',
+    activeMinsAgo: (mins) => `Active ${mins}m ago`,
+    activeHoursAgo: (hours) => `Active ${hours}h ago`,
+    noMessageStatsTitle: 'Daily message counts await bot history sync',
+    noMessageStatsHint:
+      'Enable Read Message History on the Discord bot or push messagesToday via /api/discord/sync to rank live speakers.',
+    inductedRosterHeading: 'Recent & Senior Roster Order',
+    rulesHeading: 'Family Code & Rules',
+    rulesSubheading: 'Standing conduct governing every sworn member and guest on Discord.',
+    copyRulesLabel: 'Copy full rules',
+    ruleClausePrefix: (num) => `Article ${String(num).padStart(2, '0')}`,
+    rulesList: [
+      {
+        id: 'respect',
+        title: 'Respect Hierarchy & Every Member',
+        summary: 'Zero harassment, hate speech, personal attacks, or needless drama.',
+        detail:
+          'Disagreements stay civil. Targeting members by race, religion, nationality, or background results in immediate moderation action.',
+      },
+      {
+        id: 'channels',
+        title: 'Keep Channels Clean & On-Topic',
+        summary: 'Use each room for its stated purpose; no spam, flood pings, or unsolicited promos.',
+        detail:
+          'Avoid mass-mentioning roles, copypasta walls, or dropping external invite links and advertisements without leadership approval.',
+      },
+      {
+        id: 'safety',
+        title: 'No NSFW, Gore, or Malicious Links',
+        summary: 'Strictly zero explicit content, shock media, or suspicious downloads.',
+        detail:
+          'Phishing domains, token grabbers, and unsafe executables result in an instant permanent ban to protect the family.',
+      },
+      {
+        id: 'privacy',
+        title: 'Guard Privacy & Confidentiality',
+        summary: 'Never leak DMs, personal data, or private voice conversations.',
+        detail:
+          'Doxxing, sharing real-world details without consent, or recording private rooms without permission is strictly forbidden.',
+      },
+      {
+        id: 'identity',
+        title: 'Authentic Accounts Only',
+        summary: 'No staff impersonation, deceptive nicknames, or ban-evading alt accounts.',
+        detail:
+          'Your Discord handle and server rank reflect your official standing in the MafiaRegistry ledger.',
+      },
+      {
+        id: 'voice',
+        title: 'Voice Lounge Etiquette',
+        summary: 'Keep microphones clear and respect active speakers.',
+        detail:
+          'Avoid intentional mic distortion, loud soundboard spam, or channel hopping to disrupt ongoing calls.',
+      },
+      {
+        id: 'terms',
+        title: 'Discord Guidelines & Staff Word',
+        summary: 'Follow Discord Terms of Service and moderator instructions at all times.',
+        detail:
+          'Moderators and owners enforce the spirit of the rules. Open a ticket or DM leadership for appeals.',
+      },
+    ],
   },
   ar: {
-    title: 'عائلة المافيا',
+    title: 'MafiaRegistry',
     subtitle: 'السجل الرسمي للعائلة',
-    clickToOpen: 'اضغط أو اسحب المخطوطة للفتح',
+    clickToOpen: 'اسحب للأسفل أو مرّر أو اضغط لفتح المخطوطة',
     clickToCloseHint: 'اضغط على طرف المخطوطة أو Esc للإغلاق',
     ledgerKicker: 'قائمة الأعضاء',
     membersLabel: (count, online) => {
@@ -139,6 +272,92 @@ const COPY: Record<Language, CopyBundle> = {
     copyInviteLabel: 'نسخ رابط الدعوة',
     backToTopLabel: 'العودة للأعلى',
     filteredCountLabel: (shown, total) => `عرض ${shown} من ${total}`,
+    tabRoster: 'الأعضاء',
+    tabTopActive: 'الأكثر تفاعلاً',
+    tabRules: 'القوانين',
+    serverTimerKicker: 'عمر السيرفر المباشر',
+    serverFoundedPrefix: 'تأسس',
+    timerUnits: {
+      days: 'يوم',
+      hours: 'ساعة',
+      minutes: 'دقيقة',
+      seconds: 'ثانية',
+    },
+    timerSoundOn: 'صوت العداد مفعل',
+    timerSoundOff: 'صوت العداد مكتوم',
+    wheelOpenHint: 'واصل التمرير للأسفل لفتح المخطوطة',
+    resizeHint: 'اسحب الحواف لتغيير العرض أو الزوايا للتكبير',
+    resetSizeLabel: 'الحجم الافتراضي',
+    topActiveHeading: 'الأكثر تفاعلاً اليوم',
+    topActiveSubheading: 'إحصائيات الرسائل والتفاعل اليومي في السيرفر منذ بداية اليوم.',
+    totalMsgsTodayLabel: 'رسائل اليوم',
+    activeSendersLabel: 'المتفاعلون اليوم',
+    onlineNowLabel: 'متصل الآن',
+    msgsTodayCount: (count) => `${count} رسالة اليوم`,
+    msgsWeekCount: (count) => `${count} هذا الأسبوع`,
+    voiceMinsToday: (mins) => `${mins} د صوتي`,
+    activeJustNow: 'نشط الآن',
+    activeMinsAgo: (mins) => `نشط منذ ${mins} د`,
+    activeHoursAgo: (hours) => `نشط منذ ${hours} س`,
+    noMessageStatsTitle: 'إحصائيات الرسائل اليومية بانتظار مزامنة السجل',
+    noMessageStatsHint:
+      'فعّل صلاحية قراءة الرسائل للبوت أو أرسل عدد الرسائل اليومية عبر /api/discord/sync لعرض الترتيب المباشر.',
+    inductedRosterHeading: 'ترتيب الأعضاء والمنضمين حديثاً',
+    rulesHeading: 'ميثاق وقوانين العائلة',
+    rulesSubheading: 'الضوابط الرسمية المُلزمة لجميع الأعضاء والضيوف في ديسكورد.',
+    copyRulesLabel: 'نسخ جميع القوانين',
+    ruleClausePrefix: (num) => `البند ${String(num).padStart(2, '0')}`,
+    rulesList: [
+      {
+        id: 'respect',
+        title: 'احترام التسلسل وجميع الأعضاء',
+        summary: 'يُمنع التنمر أو الإساءة أو الإهانات الشخصية أو إثارة الفتن.',
+        detail:
+          'الخلافات تُحلّ بأسلوب راقٍ، وأي استهداف عنصري أو شخصي يعرّض صاحبه للإجراء الفوري.',
+      },
+      {
+        id: 'channels',
+        title: 'الالتزام بموضوع القنوات ومنع السبام',
+        summary: 'استخدم كل روم لغرضه المخصص وتجنب التكرار أو المنشن العشوائي أو الإعلانات.',
+        detail:
+          'يُمنع إغراق الشات بالرسائل المتكررة أو نشر روابط سيرفرات أخرى بدون إذن الإدارة.',
+      },
+      {
+        id: 'safety',
+        title: 'منع المحتوى غير اللائق والروابط الضارة',
+        summary: 'يُحظر تماماً نشر محتوى مخلّ أو دموي أو ملفات مشبوهة.',
+        detail:
+          'أي روابط تصيّد أو ملفات ضارة تؤدي إلى حظر دائم فوري حفاظاً على أمان الجميع.',
+      },
+      {
+        id: 'privacy',
+        title: 'حماية الخصوصية وسرية الأعضاء',
+        summary: 'يُمنع تسريب المحادثات الخاصة أو المعلومات الشخصية.',
+        detail:
+          'نشر بيانات أي عضو أو تسجيل الرومات الصوتية دون موافقة صريحة مرفوض تماماً.',
+      },
+      {
+        id: 'identity',
+        title: 'حسابات حقيقية ومنع الانتحال',
+        summary: 'يُمنع انتحال صفة الإدارة أو استخدام حسابات بديلة للالتفاف على العقوبات.',
+        detail:
+          'اسمك ورتبتك في ديسكورد يمثلان هويتك الرسمية في سجل العائلة.',
+      },
+      {
+        id: 'voice',
+        title: 'آداب القنوات الصوتية',
+        summary: 'حافظ على هدوء المايك واحترم المتحدثين في الروم.',
+        detail:
+          'يُمنع الإزعاج المتعمد أو تشغيل المؤثرات الصوتية المزعجة لتعطيل الجلسات.',
+      },
+      {
+        id: 'terms',
+        title: 'الالتزام بأنظمة ديسكورد وقرارات الإدارة',
+        summary: 'تطبق إرشادات ديسكورد الرسمية وتوجيهات المشرفين في كل الأوقات.',
+        detail:
+          'كلمة الإدارة والمالكين نهائية، ويمكن التواصل معهم باحترام لأي استفسار أو مراجعة.',
+      },
+    ],
   },
 };
 

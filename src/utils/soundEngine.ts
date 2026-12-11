@@ -648,6 +648,120 @@ class ArchivalSoundEngine {
     this.playFeltNote(ctx, dry, wet, 293.66, t + 0.01, 0.42, 0.055);
     this.playFeltNote(ctx, dry, wet, 440.0, t + 0.05, 0.48, 0.045);
   }
+
+  /** Delicate mechanical Swiss watch escapement tick for the server creation chronometer */
+  public playClockTick(isMinuteBoundary = false, tickParity = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    if (ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+
+    const basePitch = tickParity % 2 === 0 ? 1850 : 1620;
+    const click = ctx.createOscillator();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(basePitch, t);
+    click.frequency.exponentialRampToValueAtTime(basePitch * 0.45, t + 0.014);
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(2400, t);
+    hp.Q.setValueAtTime(2.2, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.032, t + 0.0015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+
+    click.connect(hp);
+    hp.connect(gain);
+    gain.connect(dry);
+    click.start(t);
+    click.stop(t + 0.028);
+
+    if (isMinuteBoundary) {
+      this.playFeltNote(ctx, dry, wet, 587.33, t + 0.01, 0.34, 0.03);
+    }
+  }
+
+  /** Precision brass caliper tick when dragging edges to resize or scale the scroll */
+  public playResizeTick(norm = 0.5): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const pitch = 175 + Math.max(0, Math.min(1, norm)) * 110;
+    this.playWoodKnock(ctx, dry, wet, ctx.currentTime, pitch, 0.06, 0.65);
+  }
+
+  /** Subtle wheel-scroll parchment friction tick when gradually unrolling closed scroll */
+  public playWheelUnfurlStep(progress = 0.5): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, progress));
+
+    this.playWoodKnock(ctx, dry, wet, t, 118 + clamped * 95, 0.055 + clamped * 0.04, 0.45);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(750 + clamped * 1100, t);
+    filter.Q.setValueAtTime(1.0, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.038 + clamped * 0.035, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dry);
+    gain.connect(wet);
+    src.start(t, Math.random() * 1.1, 0.09);
+  }
+
+  /** Feather-light quill nib scratch across cotton rag paper */
+  public playQuillScratch(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const now = performance.now();
+    if (now - this.lastHoverAt < 90) return;
+    this.lastHoverAt = now;
+
+    const { ctx, dry } = graph;
+    const t = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2400, t);
+    filter.frequency.exponentialRampToValueAtTime(3200, t + 0.045);
+    filter.Q.setValueAtTime(1.8, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.026, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dry);
+    src.start(t, Math.random() * 1.4, 0.06);
+  }
+
+  /** Heavy archival seal stamp when opening rules or snapping scroll size reset */
+  public playRuleStamp(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, 112, 0.14, 0.62);
+    this.playFeltNote(ctx, dry, wet, 196.0, t + 0.015, 0.44, 0.042);
+  }
 }
 
 export const soundEngine = new ArchivalSoundEngine();

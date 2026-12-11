@@ -3,18 +3,32 @@ import { Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
 import { PhysicalButton, triggerHaptic } from './components/PhysicalControl';
 import { ScrollArtifact } from './components/ScrollArtifact';
+import { ServerChronometer } from './components/ServerChronometer';
 import { getCopy, type Language, type ThemeMode } from './i18n';
 import type { RosterPayload } from './types/roster';
 import { soundEngine } from './utils/soundEngine';
 
 const API_BASE = 'https://mafia-e6uj.onrender.com';
+const DEFAULT_GUILD_ID = '1580323520762744834';
+
+function decodeSnowflakeIso(id: string | null | undefined): string {
+  const target = id && /^\d{17,20}$/.test(id) ? id : DEFAULT_GUILD_ID;
+  try {
+    const ms = Number((BigInt(target) >> 22n) + 1420070400000n);
+    if (Number.isFinite(ms)) return new Date(ms).toISOString();
+  } catch {
+  }
+  return '2026-12-09T20:41:23.758Z';
+}
 
 const EMPTY_ROSTER: RosterPayload = {
-  guildId: null,
+  guildId: DEFAULT_GUILD_ID,
   guildName: 'Mafia Family',
   guildIconUrl: null,
+  createdAt: decodeSnowflakeIso(DEFAULT_GUILD_ID),
   syncedAt: null,
   syncSource: 'none',
+  activityStats: null,
   members: [],
 };
 
@@ -181,7 +195,7 @@ export default function App() {
             aria-pressed={!isMuted}
             aria-label={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
             title={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center border border-neutral-300 bg-white/90 text-neutral-700 backdrop-blur-xs transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/90 dark:text-neutral-300 dark:hover:text-white dark:focus-visible:outline-white shrink-0"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center border border-neutral-300/90 bg-white/88 text-neutral-700 shadow-[0_8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xs transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/88 dark:text-neutral-300 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)] dark:hover:text-white dark:focus-visible:outline-white shrink-0"
           >
             {isMuted ? (
               <VolumeX className="relative z-10 h-3.5 w-3.5 opacity-60" />
@@ -193,7 +207,7 @@ export default function App() {
           <div
             role="group"
             aria-label="Language"
-            className="flex items-center border border-neutral-300 bg-white/90 p-0.5 backdrop-blur-xs dark:border-neutral-800 dark:bg-neutral-950/90"
+            className="flex items-center border border-neutral-300/90 bg-white/88 p-0.5 shadow-[0_8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xs dark:border-neutral-800 dark:bg-neutral-950/88 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
           >
             {(['en', 'ar'] as const).map((code) => {
               const active = lang === code;
@@ -226,7 +240,7 @@ export default function App() {
           <div
             role="group"
             aria-label="Theme mode"
-            className="flex items-center border border-neutral-300 bg-white/90 p-0.5 backdrop-blur-xs dark:border-neutral-800 dark:bg-neutral-950/90"
+            className="flex items-center border border-neutral-300/90 bg-white/88 p-0.5 shadow-[0_8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xs dark:border-neutral-800 dark:bg-neutral-950/88 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
           >
             <PhysicalButton
               magneticStrength={1.5}
@@ -289,7 +303,24 @@ export default function App() {
           </div>
         </motion.div>
 
+        <div className="pointer-events-none fixed top-3 left-3 z-30 hidden md:block sm:top-6 sm:left-6">
+          <div className="pointer-events-auto">
+            <ServerChronometer
+              lang={lang}
+              createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}
+              isGlobalMuted={isMuted}
+            />
+          </div>
+        </div>
+
         <main className="w-full">
+          <div className="flex justify-center px-3 pt-16 pb-1 md:hidden">
+            <ServerChronometer
+              lang={lang}
+              createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}
+              isGlobalMuted={isMuted}
+            />
+          </div>
           <ScrollArtifact
             lang={lang}
             isOpen={isOpen}
@@ -298,6 +329,7 @@ export default function App() {
             hasError={hasError}
             syncedAt={roster.syncedAt}
             members={roster.members}
+            activityStats={roster.activityStats}
             inviteMemberCount={roster.inviteMemberCount}
             inviteOnlineCount={roster.inviteOnlineCount}
             onOpen={handleOpenScroll}

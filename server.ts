@@ -16,16 +16,39 @@ export interface SyndicateMember {
   status: 'online' | 'idle' | 'dnd' | 'offline' | 'unknown';
   nickname: string | null;
   bio: string | null;
+  messagesToday?: number;
+  messagesWeek?: number;
+  voiceMinutesToday?: number;
+  lastActiveAt?: string | null;
+}
+
+export interface ActivityStats {
+  totalMessagesToday: number;
+  activeSpeakersToday: number;
+  topActive: Array<{
+    id: string;
+    username: string;
+    displayName: string;
+    avatarUrl: string | null;
+    primaryRole: string;
+    messagesToday: number;
+    messagesWeek?: number;
+    voiceMinutesToday?: number;
+    lastActiveAt?: string | null;
+  }>;
+  source: 'discord_messages' | 'bot_webhook' | 'none';
 }
 
 export interface RosterPayload {
   guildId: string | null;
   guildName: string;
   guildIconUrl: string | null;
+  createdAt?: string | null;
   syncedAt: string | null;
   syncSource: 'discord_api' | 'bot_webhook' | 'none';
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
+  activityStats?: ActivityStats | null;
   members: SyndicateMember[];
 }
 
@@ -119,6 +142,49 @@ const EMPTY_ROSTER: RosterPayload = {
 
 function isValidSnowflake(value: string): boolean {
   return /^\d{17,20}$/.test(value);
+}
+
+function decodeDiscordSnowflakeIso(id: string | null | undefined): string | null {
+  if (!id || !isValidSnowflake(id)) {
+    return null;
+  }
+  try {
+    const ms = Number((BigInt(id) >> 22n) + 1420070400000n);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function computeActivityStats(
+  members: SyndicateMember[],
+  source: ActivityStats['source'],
+): ActivityStats | null {
+  const active = members
+    .filter((m) => typeof m.messagesToday === 'number' && m.messagesToday > 0)
+    .sort((a, b) => (b.messagesToday ?? 0) - (a.messagesToday ?? 0));
+
+  if (active.length === 0) {
+    return null;
+  }
+
+  const totalMessagesToday = active.reduce((sum, m) => sum + (m.messagesToday ?? 0), 0);
+  return {
+    totalMessagesToday,
+    activeSpeakersToday: active.length,
+    source,
+    topActive: active.slice(0, 10).map((m) => ({
+      id: m.id,
+      username: m.username,
+      displayName: m.displayName,
+      avatarUrl: m.avatarUrl,
+      primaryRole: m.primaryRole,
+      messagesToday: m.messagesToday ?? 0,
+      messagesWeek: m.messagesWeek,
+      voiceMinutesToday: m.voiceMinutesToday,
+      lastActiveAt: m.lastActiveAt ?? null,
+    })),
+  };
 }
 
 function sanitizeAvatarUrl(raw: unknown): string | null {
@@ -283,6 +349,71 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
     return a.displayName.localeCompare(b.displayName);
   });
 
+  // Best-effort tally of today's Discord messages across visible text channels
+  const msgCountByUser = new Map<string, number>();
+  const lastActiveByUser = new Map<string, string>();
+  let activitySource: ActivityStats['source'] = 'none';
+
+  try {
+    const channelsRes = await fetch(`https://discord.com/api/v10/guilds/${guildId}/channels`, { headers });
+    if (channelsRes.ok) {
+      const channels = (await channelsRes.json()) as Array<{
+        id: string;
+        type: number;
+        last_message_id?: string | null;
+      }>;
+      const textChannels = channels
+        .filter((c) => (c.type === 0 || c.type === 5) && c.last_message_id)
+        .slice(0, 8);
+
+      const utcStartOfToday = new Date();
+      utcStartOfToday.setUTCHours(0, 0, 0, 0);
+      const todayCutoffMs = utcStartOfToday.getTime();
+
+      const msgResults = await Promise.allSettled(
+        textChannels.map(async (ch) => {
+          const r = await fetch(
+            `https://discord.com/api/v10/channels/${ch.id}/messages?limit=100`,
+            { headers },
+          );
+          if (!r.ok) return [];
+          return (await r.json()) as Array<{
+            timestamp: string;
+            author?: { id: string; bot?: boolean };
+          }>;
+        }),
+      );
+
+      for (const resItem of msgResults) {
+        if (resItem.status !== 'fulfilled') continue;
+        for (const msg of resItem.value) {
+          if (!msg.author || msg.author.bot) continue;
+          const tsMs = Date.parse(msg.timestamp);
+          if (!Number.isFinite(tsMs) || tsMs < todayCutoffMs) continue;
+          activitySource = 'discord_messages';
+          msgCountByUser.set(msg.author.id, (msgCountByUser.get(msg.author.id) ?? 0) + 1);
+          const prev = lastActiveByUser.get(msg.author.id);
+          if (!prev || tsMs > Date.parse(prev)) {
+            lastActiveByUser.set(msg.author.id, new Date(tsMs).toISOString());
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-fatal if bot lacks Read Message History permission
+  }
+
+  for (const member of members) {
+    const count = msgCountByUser.get(member.id);
+    if (count !== undefined) {
+      member.messagesToday = count;
+    }
+    const lastActive = lastActiveByUser.get(member.id);
+    if (lastActive) {
+      member.lastActiveAt = lastActive;
+    }
+  }
+
   const guildIconUrl = guild.icon
     ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=256`
     : null;
@@ -291,8 +422,10 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
     guildId: guild.id,
     guildName: sanitizeText(guild.name, 100) || 'La Famiglia',
     guildIconUrl,
+    createdAt: decodeDiscordSnowflakeIso(guild.id),
     syncedAt: new Date().toISOString(),
     syncSource: 'discord_api',
+    activityStats: computeActivityStats(members, activitySource),
     members,
   };
 
@@ -351,6 +484,7 @@ async function startServer() {
       const inviteStats = await getDiscordInviteCounts();
       res.json({
         ...roster,
+        createdAt: roster.createdAt ?? decodeDiscordSnowflakeIso(roster.guildId),
         inviteMemberCount: inviteStats.memberCount,
         inviteOnlineCount: inviteStats.onlineCount,
       });
@@ -429,6 +563,23 @@ async function startServer() {
         joinedAt = new Date(record.joinedAt).toISOString();
       }
 
+      const messagesToday =
+        typeof record.messagesToday === 'number' && Number.isFinite(record.messagesToday)
+          ? Math.max(0, Math.round(record.messagesToday))
+          : undefined;
+      const messagesWeek =
+        typeof record.messagesWeek === 'number' && Number.isFinite(record.messagesWeek)
+          ? Math.max(0, Math.round(record.messagesWeek))
+          : undefined;
+      const voiceMinutesToday =
+        typeof record.voiceMinutesToday === 'number' && Number.isFinite(record.voiceMinutesToday)
+          ? Math.max(0, Math.round(record.voiceMinutesToday))
+          : undefined;
+      let lastActiveAt: string | null = null;
+      if (typeof record.lastActiveAt === 'string' && !Number.isNaN(Date.parse(record.lastActiveAt))) {
+        lastActiveAt = new Date(record.lastActiveAt).toISOString();
+      }
+
       members.push({
         id,
         username: username || displayName.toLowerCase().replace(/\s+/g, '.'),
@@ -441,6 +592,10 @@ async function startServer() {
         status,
         nickname: sanitizeText(record.nickname, 64) || null,
         bio: sanitizeText(record.bio, 240) || null,
+        messagesToday,
+        messagesWeek,
+        voiceMinutesToday,
+        lastActiveAt,
       });
     }
 
@@ -452,12 +607,19 @@ async function startServer() {
     });
 
     const guildId = sanitizeText(body.guildId, 32) || null;
+    const validGuildId = guildId && isValidSnowflake(guildId) ? guildId : null;
+    const explicitCreatedAt =
+      typeof body.createdAt === 'string' && !Number.isNaN(Date.parse(body.createdAt))
+        ? new Date(body.createdAt).toISOString()
+        : null;
     const roster: RosterPayload = {
-      guildId: guildId && isValidSnowflake(guildId) ? guildId : null,
+      guildId: validGuildId,
       guildName: sanitizeText(body.guildName, 100) || 'La Famiglia',
       guildIconUrl: sanitizeAvatarUrl(body.guildIconUrl),
+      createdAt: explicitCreatedAt ?? decodeDiscordSnowflakeIso(validGuildId),
       syncedAt: new Date().toISOString(),
       syncSource: 'bot_webhook',
+      activityStats: computeActivityStats(members, 'bot_webhook'),
       members,
     };
 
