@@ -8,7 +8,7 @@ import { getCopy, type Language, type ThemeMode } from './i18n';
 import type { RosterPayload } from './types/roster';
 import { soundEngine } from './utils/soundEngine';
 
-const API_BASE = 'https://mafia-e6uj.onrender.com';
+const FALLBACK_API_BASE = 'https://mafia-e6uj.onrender.com';
 const DEFAULT_GUILD_ID = '1580323520762744834';
 
 function decodeSnowflakeIso(id: string | null | undefined): string {
@@ -82,20 +82,34 @@ export default function App() {
       setIsRefreshing(true);
     }
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 14_000);
     try {
-      const res = await fetch(`${API_BASE}/api/members`, { signal: controller.signal });
-      if (!res.ok) {
+      const qs = options?.manual ? '?refresh=1' : '';
+      const endpoints = [`/api/members${qs}`, `${FALLBACK_API_BASE}/api/members`];
+      let loaded = false;
+
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, { signal: controller.signal });
+          const contentType = res.headers.get('content-type') ?? '';
+          if (!res.ok || !contentType.includes('application/json')) {
+            continue;
+          }
+          const data = (await res.json()) as RosterPayload;
+          if (Array.isArray(data.members) && data.members.length > 0) {
+            setRoster(data);
+            setHasError(false);
+            loaded = true;
+            break;
+          }
+        } catch {
+          // Try next endpoint
+        }
+      }
+
+      if (!loaded) {
         setHasError(true);
-        return;
       }
-      const data = (await res.json()) as RosterPayload;
-      if (Array.isArray(data.members)) {
-        setRoster(data);
-        setHasError(false);
-      }
-    } catch {
-      setHasError(true);
     } finally {
       window.clearTimeout(timeoutId);
       setIsLoading(false);

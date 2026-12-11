@@ -1,0 +1,434 @@
+{
+  "guildId": "1580323520762744834",
+  "guildName": "Mafia",
+  "guildIconUrl": "https://cdn.discordapp.com/icons/1580323520762744834/67d77cd2cce1f15d56eff07ce4779cd4.png?size=256",
+  "createdAt": "2026-12-09T20:41:28.341Z",
+  "syncedAt": "2026-12-11T14:38:57.717Z",
+  "syncSource": "discord_api",
+  "inviteMemberCount": 21,
+  "inviteOnlineCount": 10,
+  "activityStats": {
+    "totalMessagesToday": 210,
+    "activeSpeakersToday": 9,
+    "source": "discord_messages",
+    "topActive": [
+      {
+        "id": "590539169898692629",
+        "username": "qa_v",
+        "displayName": "Alucard",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/590539169898692629/7498a3b5c5f48fca641d1344b234fc82.png?size=256",
+        "primaryRole": "𝗢𝗪𝗡𝗘𝗥",
+        "messagesToday": 41,
+        "messagesWeek": 41,
+        "lastActiveAt": "2026-12-11T14:33:33.181Z"
+      },
+      {
+        "id": "1399379131690520657",
+        "username": "mohammedaltaeb_22263",
+        "displayName": "𝓜7𝓜𝓜𝓔𝓓 𝓜𝓕 【 745 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1399379131690520657/2951ea44539df935e3435211ff0d8b13.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 39,
+        "messagesWeek": 39,
+        "lastActiveAt": "2026-12-11T14:10:49.014Z"
+      },
+      {
+        "id": "522130458197229569",
+        "username": "amine_gamer",
+        "displayName": "MM 【 362 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/522130458197229569/aa2e55eba22ca0958355798f216756c7.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 36,
+        "messagesWeek": 36,
+        "lastActiveAt": "2026-12-11T14:18:15.977Z"
+      },
+      {
+        "id": "1362906397267984658",
+        "username": "ali_al7mdani",
+        "displayName": "ғᴀʟᴀʜ ⏤͟͟͞🇮🇶 【 132 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1362906397267984658/e922f9068ab7705f0de2c366935e0c9a.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 35,
+        "messagesWeek": 36,
+        "lastActiveAt": "2026-12-11T14:17:58.679Z"
+      },
+      {
+        "id": "1366464298922279064",
+        "username": "n.a.j.i",
+        "displayName": "!𝓜✦ 𝒩𝒶𝒿𝒾 【 183 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1366464298922279064/d831f1fd345728ae0b202f28484f1cd4.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 34,
+        "messagesWeek": 34,
+        "lastActiveAt": "2026-12-11T13:56:29.858Z"
+      },
+      {
+        "id": "1128703235532787773",
+        "username": ".a.1.0",
+        "displayName": "𓂆ABO𓂆TEN 【 811 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1128703235532787773/a0098451934592881e52f96a772346a0.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 12,
+        "messagesWeek": 12,
+        "lastActiveAt": "2026-12-11T13:11:06.537Z"
+      },
+      {
+        "id": "1367586788910039060",
+        "username": "raof0000",
+        "displayName": "YCNK 【 774 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1367586788910039060/46ef86706f5b4f6562c2d9ac0aef46f3.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 10,
+        "messagesWeek": 10,
+        "lastActiveAt": "2026-12-11T14:18:02.135Z"
+      },
+      {
+        "id": "1487934881924251791",
+        "username": "drcim13_5798",
+        "displayName": "MD 【 365 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1487934881924251791/4af96ea7930a01df2a0e795c22dd176f.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 2,
+        "messagesWeek": 2,
+        "lastActiveAt": "2026-12-11T12:50:34.076Z"
+      },
+      {
+        "id": "1302376720028143752",
+        "username": "ziyaadd3mk",
+        "displayName": "! 𝐁𝐮𝐧𝐝𝐲 【 202 】",
+        "avatarUrl": "https://cdn.discordapp.com/avatars/1302376720028143752/c1644b0171db1a58f87ee22bdbd725a5.png?size=256",
+        "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "messagesToday": 1,
+        "messagesWeek": 1,
+        "lastActiveAt": "2026-12-11T13:39:39.078Z"
+      }
+    ]
+  },
+  "members": [
+    {
+      "id": "590539169898692629",
+      "username": "qa_v",
+      "displayName": "Alucard",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/590539169898692629/7498a3b5c5f48fca641d1344b234fc82.png?size=256",
+      "primaryRole": "𝗢𝗪𝗡𝗘𝗥",
+      "roles": [
+        "𝗢𝗪𝗡𝗘𝗥"
+      ],
+      "rankOrder": 2,
+      "joinedAt": "2026-12-09T20:41:28.740000+00:00",
+      "status": "unknown",
+      "nickname": null,
+      "bio": null,
+      "messagesToday": 41,
+      "messagesWeek": 41,
+      "lastActiveAt": "2026-12-11T14:33:33.181Z"
+    },
+    {
+      "id": "1302376720028143752",
+      "username": "ziyaadd3mk",
+      "displayName": "! 𝐁𝐮𝐧𝐝𝐲 【 202 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1302376720028143752/c1644b0171db1a58f87ee22bdbd725a5.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:28:23.489000+00:00",
+      "status": "unknown",
+      "nickname": "! 𝐁𝐮𝐧𝐝𝐲 【 202 】",
+      "bio": null,
+      "messagesToday": 1,
+      "messagesWeek": 1,
+      "lastActiveAt": "2026-12-11T13:39:39.078Z"
+    },
+    {
+      "id": "1366464298922279064",
+      "username": "n.a.j.i",
+      "displayName": "!𝓜✦ 𝒩𝒶𝒿𝒾 【 183 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1366464298922279064/d831f1fd345728ae0b202f28484f1cd4.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:29:04.050000+00:00",
+      "status": "unknown",
+      "nickname": "!𝓜✦ 𝒩𝒶𝒿𝒾 【 183 】",
+      "bio": null,
+      "messagesToday": 34,
+      "messagesWeek": 34,
+      "lastActiveAt": "2026-12-11T13:56:29.858Z"
+    },
+    {
+      "id": "1463217593631637758",
+      "username": "abood.alwedeyan_43152",
+      "displayName": "𝓐𝓑𝓞𝓞𝓓🥇𝓜𝓕𝓐 【 327 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1463217593631637758/b57cfcaa1fb9255c67549cf3a5ca1929.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:25:52.753000+00:00",
+      "status": "unknown",
+      "nickname": "𝓐𝓑𝓞𝓞𝓓🥇𝓜𝓕𝓐 【 327 】",
+      "bio": null
+    },
+    {
+      "id": "925428521139048448",
+      "username": "_adamx1",
+      "displayName": "𝐀𝐝𝐚𝐦 (𝐑𝐚𝐜𝐜𝐨𝐧)🕷️ 【 849",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/925428521139048448/6f66a5d832301eb361785013930e30f1.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T17:17:09.670000+00:00",
+      "status": "unknown",
+      "nickname": "𝐀𝐝𝐚𝐦 (𝐑𝐚𝐜𝐜𝐨𝐧)🕷️ 【 849",
+      "bio": null
+    },
+    {
+      "id": "1335329416963952650",
+      "username": "adematma5_50060",
+      "displayName": "adam 【 456 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1335329416963952650/a7f25befc8d7d8e96cb933ec1aa092f4.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T17:41:07.330000+00:00",
+      "status": "unknown",
+      "nickname": "adam 【 456 】",
+      "bio": null
+    },
+    {
+      "id": "1356694352856088767",
+      "username": "brizefries",
+      "displayName": "𝓑𝓻𝓲𝔃𝓮 【 004 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1356694352856088767/a0a8511a9adcedcdbedac603d8875750.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:25:08.052000+00:00",
+      "status": "unknown",
+      "nickname": "𝓑𝓻𝓲𝔃𝓮 【 004 】",
+      "bio": null
+    },
+    {
+      "id": "1067438876169359401",
+      "username": "h__6.",
+      "displayName": "DARK 【 545 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1067438876169359401/084651c2fe432bd23851c50b44d02508.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:55:34.062000+00:00",
+      "status": "unknown",
+      "nickname": "DARK 【 545 】",
+      "bio": null
+    },
+    {
+      "id": "1286738899053445120",
+      "username": "dragon1blox_53418",
+      "displayName": "DTV | ! 𓆩𝒟𝓇𝒶𝓰𝓸𝓃𓆪 【 351 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1286738899053445120/f1d1ff8583f795f970485bc923fcf205.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T17:22:43.233000+00:00",
+      "status": "unknown",
+      "nickname": "DTV | ! 𓆩𝒟𝓇𝒶𝓰𝓸𝓃𓆪 【 351 】",
+      "bio": null
+    },
+    {
+      "id": "1399379131690520657",
+      "username": "mohammedaltaeb_22263",
+      "displayName": "𝓜7𝓜𝓜𝓔𝓓 𝓜𝓕 【 745 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1399379131690520657/2951ea44539df935e3435211ff0d8b13.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T19:26:40.014000+00:00",
+      "status": "unknown",
+      "nickname": "𝓜7𝓜𝓜𝓔𝓓 𝓜𝓕 【 745 】",
+      "bio": null,
+      "messagesToday": 39,
+      "messagesWeek": 39,
+      "lastActiveAt": "2026-12-11T14:10:49.014Z"
+    },
+    {
+      "id": "1487934881924251791",
+      "username": "drcim13_5798",
+      "displayName": "MD 【 365 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1487934881924251791/4af96ea7930a01df2a0e795c22dd176f.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:59:38.515000+00:00",
+      "status": "unknown",
+      "nickname": "MD 【 365 】",
+      "bio": null,
+      "messagesToday": 2,
+      "messagesWeek": 2,
+      "lastActiveAt": "2026-12-11T12:50:34.076Z"
+    },
+    {
+      "id": "522130458197229569",
+      "username": "amine_gamer",
+      "displayName": "MM 【 362 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/522130458197229569/aa2e55eba22ca0958355798f216756c7.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:26:30.036000+00:00",
+      "status": "unknown",
+      "nickname": "MM 【 362 】",
+      "bio": null,
+      "messagesToday": 36,
+      "messagesWeek": 36,
+      "lastActiveAt": "2026-12-11T14:18:15.977Z"
+    },
+    {
+      "id": "1367586788910039060",
+      "username": "raof0000",
+      "displayName": "YCNK 【 774 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1367586788910039060/46ef86706f5b4f6562c2d9ac0aef46f3.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:25:18.696000+00:00",
+      "status": "unknown",
+      "nickname": "YCNK 【 774 】",
+      "bio": null,
+      "messagesToday": 10,
+      "messagesWeek": 10,
+      "lastActiveAt": "2026-12-11T14:18:02.135Z"
+    },
+    {
+      "id": "1487556677665558781",
+      "username": "yousif00825",
+      "displayName": "YOUSIF 【 911 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1487556677665558781/bef5fe4636583d649e2775976ef1b8b1.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T17:24:26.779000+00:00",
+      "status": "unknown",
+      "nickname": "YOUSIF 【 911 】",
+      "bio": null
+    },
+    {
+      "id": "1362906397267984658",
+      "username": "ali_al7mdani",
+      "displayName": "ғᴀʟᴀʜ ⏤͟͟͞🇮🇶 【 132 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1362906397267984658/e922f9068ab7705f0de2c366935e0c9a.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥",
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T14:25:32.949000+00:00",
+      "status": "unknown",
+      "nickname": "ғᴀʟᴀʜ ⏤͟͟͞🇮🇶 【 132 】",
+      "bio": null,
+      "messagesToday": 35,
+      "messagesWeek": 36,
+      "lastActiveAt": "2026-12-11T14:17:58.679Z"
+    },
+    {
+      "id": "1128703235532787773",
+      "username": ".a.1.0",
+      "displayName": "𓂆ABO𓂆TEN 【 811 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1128703235532787773/a0098451934592881e52f96a772346a0.png?size=256",
+      "primaryRole": "𝗠𝗘𝗠𝗕𝗘𝗥",
+      "roles": [
+        "𝗠𝗘𝗠𝗕𝗘𝗥"
+      ],
+      "rankOrder": 23,
+      "joinedAt": "2026-12-10T16:20:10.082000+00:00",
+      "status": "unknown",
+      "nickname": "𓂆ABO𓂆TEN 【 811 】",
+      "bio": null,
+      "messagesToday": 12,
+      "messagesWeek": 12,
+      "lastActiveAt": "2026-12-11T13:11:06.537Z"
+    },
+    {
+      "id": "1534867039515050164",
+      "username": "x7_.r",
+      "displayName": "ꜝ   lc |  𝑲𝒊𝒍𝒍𝒆𝒓 【 259 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1534867039515050164/2c5c80d1af376c32ecee8ed67eecf8ac.png?size=256",
+      "primaryRole": "𝗚𝗨𝗘𝗦𝗧",
+      "roles": [
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 25,
+      "joinedAt": "2026-12-10T14:49:57.342000+00:00",
+      "status": "unknown",
+      "nickname": "ꜝ   lc |  𝑲𝒊𝒍𝒍𝒆𝒓 【 259 】",
+      "bio": null
+    },
+    {
+      "id": "1408886002440736889",
+      "username": "siraj04779",
+      "displayName": "SIRAJ 【 700 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1408886002440736889/da0368ef48ac5be94db06a3a04c309ac.png?size=256",
+      "primaryRole": "𝗚𝗨𝗘𝗦𝗧",
+      "roles": [
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 25,
+      "joinedAt": "2026-12-11T13:50:38.435000+00:00",
+      "status": "unknown",
+      "nickname": "SIRAJ 【 700 】",
+      "bio": null
+    },
+    {
+      "id": "1505296110577651732",
+      "username": "hsm3kalhtaelbtwg3k",
+      "displayName": "هسمعك الحته الي بتوجعك 【 408 】",
+      "avatarUrl": "https://cdn.discordapp.com/avatars/1505296110577651732/b58f53ec5354d1edadc0dbd80b33fc3f.png?size=256",
+      "primaryRole": "𝗚𝗨𝗘𝗦𝗧",
+      "roles": [
+        "𝗚𝗨𝗘𝗦𝗧"
+      ],
+      "rankOrder": 25,
+      "joinedAt": "2026-12-11T13:50:35.276000+00:00",
+      "status": "unknown",
+      "nickname": "هسمعك الحته الي بتوجعك 【 408 】",
+      "bio": null
+    }
+  ]
+}

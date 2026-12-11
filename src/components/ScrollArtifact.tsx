@@ -279,19 +279,20 @@ function RosterMemberRow({
 
   return (
     <motion.li
-      initial={false}
+      initial={{ opacity: 0, y: 16, scale: 0.985 }}
       animate={
         isOpen
           ? {
               opacity: 1,
               y: 0,
+              scale: 1,
               transition: {
                 duration: 0.44,
-                delay: Math.min(0.24 + index * 0.032, 0.56),
+                delay: Math.min(0.18 + index * 0.032, 0.56),
                 ease: [0.22, 1, 0.36, 1],
               },
             }
-          : { opacity: 0, y: 10, transition: { duration: 0.18 } }
+          : { opacity: 0, y: 14, scale: 0.985, transition: { duration: 0.18 } }
       }
       className={isLeader ? 'border-b border-double border-neutral-300 dark:border-neutral-700' : ''}
     >
@@ -531,6 +532,7 @@ export function ScrollArtifact({
   >(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
+  const [openCycle, setOpenCycle] = useState(0);
   const copyTimerRef = useRef<number | null>(null);
   const inviteCopyTimerRef = useRef<number | null>(null);
   const wheelDecayTimerRef = useRef<number | null>(null);
@@ -539,6 +541,7 @@ export function ScrollArtifact({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const dragOriginY = useRef<number | null>(null);
   const dragDidMove = useRef(false);
+  const dragCapturedRef = useRef(false);
   const lastPullStep = useRef(0);
   const lastWheelStep = useRef(0);
   const openedViaWheelRef = useRef(false);
@@ -580,13 +583,27 @@ export function ScrollArtifact({
       setShowBackToTop(false);
       setActiveTab('roster');
       setIsResizing(false);
+      setActiveResizeEdge(null);
       openedViaWheelRef.current = false;
     } else {
+      setOpenCycle((c) => c + 1);
       rawWheelUnfurl.set(0);
       setIsWheelEngaged(false);
       lastWheelStep.current = 0;
     }
   }, [isOpen, closedFactorTarget, rawWheelUnfurl]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (activeResizeEdge) {
+      document.body.dataset.resizingEdge = activeResizeEdge;
+    } else {
+      delete document.body.dataset.resizingEdge;
+    }
+    return () => {
+      delete document.body.dataset.resizingEdge;
+    };
+  }, [activeResizeEdge]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -630,19 +647,19 @@ export function ScrollArtifact({
   const closedFactor = useSpring(closedFactorTarget, { stiffness: 110, damping: 22 });
 
   const rotateY = useTransform([smoothX, closedFactor, smoothResizeTiltY], ([v, c, rt]) =>
-    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (2.6 + (c as number) * 10.4)) + (rt as number),
+    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (4.4 + (c as number) * 8.6)) + (rt as number),
   );
   const rotateX = useTransform([smoothY, closedFactor, smoothResizeTiltX], ([v, c, rt]) =>
-    prefersReducedMotion ? 0 : (isResizing ? 0 : -(v as number) * (2.0 + (c as number) * 8.0)) + (rt as number),
+    prefersReducedMotion ? 0 : (isResizing ? 0 : -(v as number) * (3.2 + (c as number) * 6.8)) + (rt as number),
   );
   const rollZ = useTransform([smoothGyroRoll, closedFactor], ([r, c]) =>
-    prefersReducedMotion || isResizing ? 0 : (r as number) * (0.7 + (c as number) * 2.2),
+    prefersReducedMotion || isResizing ? 0 : (r as number) * (0.9 + (c as number) * 2.0),
   );
   const floatX = useTransform([smoothX, closedFactor, smoothResizePullX], ([v, c, rx]) =>
-    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (6 + (c as number) * 16)) + (rx as number),
+    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (9 + (c as number) * 13)) + (rx as number),
   );
   const floatY = useTransform([smoothY, closedFactor, smoothResizePullY], ([v, c, ry]) =>
-    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (5 + (c as number) * 13)) + (ry as number),
+    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (7 + (c as number) * 11)) + (ry as number),
   );
   const captionX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : v * 8));
   const sealPullY = useTransform([smoothPullY, smoothWheelUnfurl], ([p, w]) =>
@@ -675,6 +692,7 @@ export function ScrollArtifact({
   const stageSpotlightBg = useMotionTemplate`radial-gradient(620px circle at ${stageSpotX}% ${stageSpotY}%, rgba(255,255,255,0.06), transparent 68%)`;
   const rodSheenBg = useMotionTemplate`linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.34) ${sheenPercent}%, transparent 100%)`;
   const sealSheenBg = useMotionTemplate`radial-gradient(circle at ${sealSheenX}% ${sealSheenY}%, rgba(255,255,255,0.32), transparent 62%)`;
+  const paperSheenBg = useMotionTemplate`radial-gradient(560px circle at ${sealSheenX}% ${sealSheenY}%, rgba(255,255,255,0.085), transparent 64%)`;
 
   const closedCoreHeight = useTransform(
     [smoothPullY, smoothWheelUnfurl, closedFactor],
@@ -683,9 +701,13 @@ export function ScrollArtifact({
       (22 + Math.max(0, Math.min(54, (p as number) * 0.55)) + Math.max(0, (w as number) * 128)),
   );
 
-  const shadowOffsetX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 20));
-  const shadowOffsetY = useTransform(smoothY, (v) => (prefersReducedMotion ? 18 : 22 - v * 14));
-  const dynamicShadow = useMotionTemplate`${shadowOffsetX}px ${shadowOffsetY}px 44px rgba(0,0,0,0.26)`;
+  const shadowOffsetX = useTransform([smoothX, closedFactor], ([v, c]) =>
+    prefersReducedMotion ? 0 : -(v as number) * (11 + (c as number) * 9),
+  );
+  const shadowOffsetY = useTransform([smoothY, closedFactor], ([v, c]) =>
+    prefersReducedMotion ? 18 : 20 - (v as number) * (8 + (c as number) * 6),
+  );
+  const dynamicShadow = useMotionTemplate`${shadowOffsetX}px ${shadowOffsetY}px 48px rgba(0,0,0,0.24)`;
 
   useEffect(() => {
     if (prefersReducedMotion || typeof window === 'undefined') return;
@@ -940,7 +962,12 @@ export function ScrollArtifact({
         return;
       }
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-scroll-pull-handle="true"]') || dragOriginY.current !== null) {
+      if (
+        target?.closest(
+          '[data-scroll-pull-handle="true"], button, a, input, textarea, [role="button"], [role="tab"]',
+        ) ||
+        dragOriginY.current !== null
+      ) {
         touchState = null;
         return;
       }
@@ -971,7 +998,7 @@ export function ScrollArtifact({
       const dy = t.clientY - touchState.startY;
 
       if (touchState.mode === 'pending') {
-        if (Math.hypot(dx, dy) < 7) return;
+        if (Math.hypot(dx, dy) < 14) return;
         if (Math.abs(dx) > Math.abs(dy) * 1.25) {
           touchState.mode = 'ignore';
           return;
@@ -1221,23 +1248,27 @@ export function ScrollArtifact({
   const handlePullPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     dragOriginY.current = e.clientY;
     dragDidMove.current = false;
+    dragCapturedRef.current = false;
     lastPullStep.current = 0;
     pullReadyRef.current = false;
     setIsPullReady(false);
     setIsPressed(true);
     triggerHaptic(5);
     soundEngine.playTapDetent();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-    }
   };
 
   const handlePullPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
     if (dragOriginY.current === null) return;
     const delta = e.clientY - dragOriginY.current;
-    if (Math.abs(delta) > 7) {
+    if (Math.abs(delta) > 12) {
       dragDidMove.current = true;
+      if (!dragCapturedRef.current) {
+        dragCapturedRef.current = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+        }
+      }
     }
     const step = Math.trunc(delta / 16);
     if (step !== lastPullStep.current && Math.abs(delta) > 10) {
@@ -1272,7 +1303,12 @@ export function ScrollArtifact({
   const handlePullPointerUp = (e: ReactPointerEvent<HTMLElement>) => {
     if (dragOriginY.current === null) return;
     const delta = e.clientY - dragOriginY.current;
+    const wasTap = Math.abs(delta) <= 12;
     dragOriginY.current = null;
+    if (wasTap) {
+      dragDidMove.current = false;
+    }
+    dragCapturedRef.current = false;
     pullReadyRef.current = false;
     setIsPullReady(false);
     setIsPressed(false);
@@ -1294,6 +1330,24 @@ export function ScrollArtifact({
       onOpen();
     } else if (isOpen && delta <= -44) {
       onClose();
+    }
+  };
+
+  const handlePullPointerCancel = (e: ReactPointerEvent<HTMLElement>) => {
+    dragOriginY.current = null;
+    dragDidMove.current = false;
+    dragCapturedRef.current = false;
+    pullReadyRef.current = false;
+    setIsPullReady(false);
+    setIsPressed(false);
+    rawPullY.set(0);
+    rawWheelUnfurl.set(0);
+    setIsWheelEngaged(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
     }
   };
 
@@ -1543,18 +1597,19 @@ export function ScrollArtifact({
             ? { type: 'spring', stiffness: 440, damping: 34 }
             : isCustomSized
               ? { type: 'spring', stiffness: 250, damping: 21, mass: 0.82 }
-              : { duration: 1.05, ease: [0.22, 1, 0.36, 1] },
+              : { duration: 0.82, ease: [0.16, 1, 0.3, 1] },
         }}
         style={{
+          transformPerspective: 1400,
           rotateX,
           rotateY,
           rotateZ: rollZ,
           x: floatX,
           y: floatY,
           transformOrigin: 'top center',
-          boxShadow: isOpen ? undefined : dynamicShadow,
+          boxShadow: dynamicShadow,
         }}
-        className="preserve-3d relative w-full will-change-transform"
+        className="relative w-full"
       >
         <motion.button
           type="button"
@@ -1563,13 +1618,13 @@ export function ScrollArtifact({
           onPointerDown={handlePullPointerDown}
           onPointerMove={handlePullPointerMove}
           onPointerUp={handlePullPointerUp}
-          onPointerCancel={handlePullPointerUp}
+          onPointerCancel={handlePullPointerCancel}
           whileHover={{ scale: 1.008 }}
           whileTap={{ scale: 0.992 }}
           transition={{ type: 'spring', stiffness: 400, damping: 26 }}
           aria-label={isOpen ? copy.clickToCloseHint : copy.clickToOpen}
           title={isOpen ? copy.clickToCloseHint : copy.clickToOpen}
-          style={{ touchAction: 'none' }}
+          style={{ touchAction: 'manipulation' }}
           className="group relative z-20 flex w-full cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
         >
           <ScrollFinial
@@ -1584,14 +1639,15 @@ export function ScrollArtifact({
           />
           <div className="scroll-rod-top relative h-10 flex-1 overflow-hidden border-y border-neutral-400 shadow-[0_8px_22px_rgba(0,0,0,0.18)] transition-all duration-200 group-hover:brightness-105 dark:border-neutral-700 dark:shadow-[0_10px_28px_rgba(0,0,0,0.8)] sm:h-11">
             <motion.span
+              key={isOpen ? `top-glint-open-${openCycle}` : 'top-glint-closed'}
               aria-hidden="true"
-              initial={false}
+              initial={{ y: isOpen ? '-120%' : '120%', opacity: 0 }}
               animate={{
                 y: isOpen ? ['-120%', '120%'] : ['120%', '-120%'],
-                opacity: [0, 0.45, 0],
+                opacity: [0, 0.55, 0],
               }}
-              transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-none absolute inset-x-0 h-3 bg-gradient-to-b from-transparent via-white/50 to-transparent dark:via-white/25"
+              transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-none absolute inset-x-0 h-3 bg-gradient-to-b from-transparent via-white/60 to-transparent dark:via-white/35"
             />
             <motion.span
               aria-hidden="true"
@@ -1611,68 +1667,98 @@ export function ScrollArtifact({
           />
         </motion.button>
 
-        <AnimatePresence>
-          {!isOpen && (
-            <motion.button
-              key="wax-seal-clasp"
-              type="button"
-              data-scroll-pull-handle="true"
-              onClick={handleRodClick}
-              onPointerDown={handlePullPointerDown}
-              onPointerMove={handlePullPointerMove}
-              onPointerUp={handlePullPointerUp}
-              onPointerCancel={handlePullPointerUp}
-              aria-label={copy.clickToOpen}
-              initial={{ opacity: 0, scale: 0.84 }}
-              animate={{
-                opacity: 1,
-                scale: 1,
-                rotateZ: 0,
-                transition: { duration: 0.48, delay: 0.58, ease: [0.22, 1, 0.36, 1] },
-              }}
-              exit={{
-                opacity: 0,
-                scale: 1.18,
-                rotateZ: -6,
-                transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
-              }}
-              whileHover={{ scale: 1.07 }}
-              whileTap={{ scale: 0.93 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-              style={{
-                y: sealPullY,
-                scale: sealWheelScale,
-                opacity: sealWheelOpacity,
-                rotateZ: sealWheelRotate,
-                touchAction: 'none',
-              }}
-              className="group absolute top-1/2 left-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-            >
+        <div className="pointer-events-none absolute top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2">
+          <AnimatePresence>
+            {!isOpen && (
               <motion.div
-                aria-hidden="true"
-                style={{ rotateZ: ribbonTilt, scaleX: ribbonPartScaleX }}
-                className="absolute h-28 w-14 origin-top border-x border-white/15 bg-gradient-to-r from-neutral-950 via-neutral-800 to-neutral-950 shadow-[0_0_26px_rgba(0,0,0,0.55)] [clip-path:polygon(0%_0%,100%_0%,100%_94%,50%_87%,0%_94%)] sm:h-32 sm:w-16"
-              />
-              <div className="relative overflow-hidden rounded-full border border-neutral-800 bg-black p-1 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-white/25 transition-all duration-200 group-hover:shadow-[0_18px_46px_rgba(0,0,0,0.65)] group-hover:ring-white/80 dark:border-neutral-500 dark:shadow-[0_14px_42px_rgba(0,0,0,0.92)]">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-1.5 z-10 rounded-full border border-white/25 transition-colors duration-200 group-hover:border-white/45"
-                />
-                <img
-                  src={fedoraSeal}
-                  alt={copy.title}
-                  referrerPolicy="no-referrer"
-                  className="h-20 w-20 rounded-full object-cover grayscale contrast-125 transition-transform duration-200 group-hover:scale-105 sm:h-24 sm:w-24"
-                />
-                <motion.span
-                  aria-hidden="true"
-                  style={{ backgroundImage: sealSheenBg }}
-                  className="pointer-events-none absolute inset-0 rounded-full"
-                />
-              </div>
-            </motion.button>
-          )}
-        </AnimatePresence>
+                key="wax-seal-clasp"
+                initial={{ opacity: 0, scale: 0.84 }}
+                animate={{
+                  opacity: 1,
+                  scale: 1,
+                  rotateZ: 0,
+                  transition: { duration: 0.48, delay: 0.58, ease: [0.22, 1, 0.36, 1] },
+                }}
+                exit={{
+                  opacity: 0,
+                  scale: 1.22,
+                  rotateZ: -8,
+                  transition: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
+                }}
+                style={{ pointerEvents: isOpen ? 'none' : 'auto' }}
+              >
+                <motion.div
+                  style={{
+                    y: sealPullY,
+                    scale: sealWheelScale,
+                    opacity: sealWheelOpacity,
+                    rotateZ: sealWheelRotate,
+                  }}
+                >
+                  <motion.button
+                    type="button"
+                    data-scroll-pull-handle="true"
+                    onClick={handleRodClick}
+                    onPointerDown={handlePullPointerDown}
+                    onPointerMove={handlePullPointerMove}
+                    onPointerUp={handlePullPointerUp}
+                    onPointerCancel={handlePullPointerCancel}
+                    whileHover={{ scale: 1.07 }}
+                    whileTap={{ scale: 0.92 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+                    aria-label={copy.clickToOpen}
+                    style={{ touchAction: 'manipulation' }}
+                    className="group relative flex cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                  >
+                    <motion.div
+                      aria-hidden="true"
+                      style={{ rotateZ: ribbonTilt, scaleX: ribbonPartScaleX }}
+                      className="absolute h-28 w-14 origin-top border-x border-white/15 bg-gradient-to-r from-neutral-950 via-neutral-800 to-neutral-950 shadow-[0_0_26px_rgba(0,0,0,0.55)] [clip-path:polygon(0%_0%,100%_0%,100%_94%,50%_87%,0%_94%)] sm:h-32 sm:w-16"
+                    />
+                    <div className="relative overflow-hidden rounded-full border border-neutral-800 bg-black p-1 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-white/25 transition-all duration-200 group-hover:shadow-[0_18px_46px_rgba(0,0,0,0.65)] group-hover:ring-white/80 dark:border-neutral-500 dark:shadow-[0_14px_42px_rgba(0,0,0,0.92)]">
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-1.5 z-10 rounded-full border border-white/25 transition-colors duration-200 group-hover:border-white/45"
+                      />
+                      <img
+                        src={fedoraSeal}
+                        alt={copy.title}
+                        referrerPolicy="no-referrer"
+                        className="h-20 w-20 rounded-full object-cover grayscale contrast-125 transition-transform duration-200 group-hover:scale-105 sm:h-24 sm:w-24"
+                      />
+                      <motion.span
+                        aria-hidden="true"
+                        style={{ backgroundImage: sealSheenBg }}
+                        className="pointer-events-none absolute inset-0 rounded-full"
+                      />
+                    </div>
+                  </motion.button>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {isOpen && !prefersReducedMotion && (
+          <>
+            <motion.span
+              key={`wax-seal-release-ring-${openCycle}`}
+              aria-hidden="true"
+              initial={{ scale: 0.48, opacity: 0.65 }}
+              animate={{ scale: 2.45, opacity: 0 }}
+              transition={{ duration: 0.78, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none absolute top-5 left-1/2 z-30 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-neutral-950/40 dark:border-white/45"
+            />
+            <motion.span
+              key={`wax-seal-release-echo-${openCycle}`}
+              aria-hidden="true"
+              initial={{ scale: 0.65, opacity: 0.38 }}
+              animate={{ scale: 3.1, opacity: 0 }}
+              transition={{ duration: 0.95, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none absolute top-5 left-1/2 z-30 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-neutral-950/20 dark:border-white/20"
+            />
+          </>
+        )}
 
         <motion.div
           initial={false}
@@ -1730,13 +1816,13 @@ export function ScrollArtifact({
                   opacity: 1,
                   transition: {
                     height: {
-                      duration: openedViaWheelRef.current ? 0.94 : 1.18,
-                      delay: openedViaWheelRef.current ? 0 : 0.16,
+                      duration: openedViaWheelRef.current ? 0.78 : 0.96,
+                      delay: openedViaWheelRef.current ? 0 : 0.12,
                       ease: [0.16, 1, 0.3, 1],
                     },
                     opacity: {
-                      duration: 0.5,
-                      delay: openedViaWheelRef.current ? 0 : 0.18,
+                      duration: 0.45,
+                      delay: openedViaWheelRef.current ? 0 : 0.14,
                     },
                   },
                 }
@@ -1744,8 +1830,8 @@ export function ScrollArtifact({
                   height: 0,
                   opacity: 0,
                   transition: {
-                    height: { duration: 0.88, delay: 0.08, ease: [0.4, 0, 0.2, 1] },
-                    opacity: { duration: 0.36, delay: 0.44 },
+                    height: { duration: 0.74, delay: 0.06, ease: [0.4, 0, 0.2, 1] },
+                    opacity: { duration: 0.32, delay: 0.34 },
                   },
                 }
           }
@@ -1760,17 +1846,17 @@ export function ScrollArtifact({
                     scaleY: 1,
                     paddingBottom: customExtendPx > 0 ? 24 + customExtendPx : 24,
                   }
-                : { y: -24, scaleY: 0.96, paddingBottom: 24 }
+                : { y: -24, scaleY: 0.94, paddingBottom: 24 }
             }
             transition={{
               y: {
-                duration: isOpen ? (openedViaWheelRef.current ? 0.9 : 1.12) : 0.72,
-                delay: isOpen ? (openedViaWheelRef.current ? 0 : 0.18) : 0.04,
+                duration: isOpen ? (openedViaWheelRef.current ? 0.76 : 0.94) : 0.64,
+                delay: isOpen ? (openedViaWheelRef.current ? 0 : 0.12) : 0.04,
                 ease: [0.16, 1, 0.3, 1],
               },
               scaleY: {
-                duration: isOpen ? (openedViaWheelRef.current ? 0.9 : 1.12) : 0.72,
-                delay: isOpen ? (openedViaWheelRef.current ? 0 : 0.18) : 0.04,
+                duration: isOpen ? (openedViaWheelRef.current ? 0.76 : 0.94) : 0.64,
+                delay: isOpen ? (openedViaWheelRef.current ? 0 : 0.12) : 0.04,
                 ease: [0.16, 1, 0.3, 1],
               },
               paddingBottom: isResizing
@@ -1781,6 +1867,23 @@ export function ScrollArtifact({
               isResizing ? 'ring-1 ring-neutral-950/30 dark:ring-white/30' : ''
             }`}
           >
+            {!prefersReducedMotion && (
+              <motion.span
+                aria-hidden="true"
+                style={{ backgroundImage: paperSheenBg }}
+                className="pointer-events-none absolute inset-0 z-0 opacity-90"
+              />
+            )}
+            {isOpen && !prefersReducedMotion && (
+              <motion.span
+                key={`open-parchment-sweep-${openCycle}`}
+                aria-hidden="true"
+                initial={{ y: '-25%', opacity: 0 }}
+                animate={{ y: '115%', opacity: [0, 0.38, 0] }}
+                transition={{ duration: 1.15, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+                className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-transparent via-white/40 to-transparent dark:via-white/14"
+              />
+            )}
             {/* Interactive left/right/bottom edge resize rails & bottom corner scale handles */}
             {isOpen && (
               <>
@@ -1893,7 +1996,7 @@ export function ScrollArtifact({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/[0.09] to-transparent dark:from-black/60"
             />
-            <div className="relative border border-neutral-200 px-3 py-6 dark:border-neutral-800 sm:px-12 sm:py-14">
+            <div className="relative z-20 border border-neutral-200 px-3 py-6 dark:border-neutral-800 sm:px-12 sm:py-14">
               <motion.span
                 aria-hidden="true"
                 animate={isOpen ? { opacity: 1, x: 0, y: 0 } : { opacity: 0, x: -8, y: -8 }}
@@ -1925,40 +2028,56 @@ export function ScrollArtifact({
                 transition={{ duration: 0.48, delay: isOpen ? 0.12 : 0, ease: [0.22, 1, 0.36, 1] }}
                 className="flex flex-col items-center border-b border-neutral-200 pb-6 text-center dark:border-neutral-800 sm:pb-9"
               >
-                <PhysicalButton
-                  onClick={onClose}
-                  magneticStrength={4}
-                  tiltStrength={11}
-                  hapticMs={7}
-                  soundMode="none"
-                  aria-label={copy.clickToCloseHint}
-                  title={copy.clickToCloseHint}
-                  className="cursor-pointer rounded-full border border-neutral-300 bg-black p-0.5 shadow-sm ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:ring-white/10 dark:focus-visible:outline-white"
+                <motion.div
+                  initial={false}
+                  animate={isOpen ? { opacity: 1, scale: 1, rotateZ: 0 } : { opacity: 0, scale: 0.78, rotateZ: -10 }}
+                  transition={{ type: 'spring', stiffness: 280, damping: 20, delay: isOpen ? 0.14 : 0 }}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-1.5 z-10 rounded-full border border-white/20"
-                  />
-                  <img
-                    src={fedoraSeal}
-                    alt={copy.title}
-                    referrerPolicy="no-referrer"
-                    className="h-14 w-14 rounded-full object-cover grayscale contrast-125 sm:h-18 sm:w-18"
-                  />
-                  <motion.span
-                    aria-hidden="true"
-                    style={{ backgroundImage: sealSheenBg }}
-                    className="pointer-events-none absolute inset-0 rounded-full"
-                  />
-                </PhysicalButton>
+                  <PhysicalButton
+                    onClick={onClose}
+                    magneticStrength={4}
+                    tiltStrength={11}
+                    hapticMs={7}
+                    soundMode="none"
+                    aria-label={copy.clickToCloseHint}
+                    title={copy.clickToCloseHint}
+                    className="cursor-pointer rounded-full border border-neutral-300 bg-black p-0.5 shadow-sm ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:ring-white/10 dark:focus-visible:outline-white"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-1.5 z-10 rounded-full border border-white/20"
+                    />
+                    <img
+                      src={fedoraSeal}
+                      alt={copy.title}
+                      referrerPolicy="no-referrer"
+                      className="h-14 w-14 rounded-full object-cover grayscale contrast-125 sm:h-18 sm:w-18"
+                    />
+                    <motion.span
+                      aria-hidden="true"
+                      style={{ backgroundImage: sealSheenBg }}
+                      className="pointer-events-none absolute inset-0 rounded-full"
+                    />
+                  </PhysicalButton>
+                </motion.div>
 
-                <p className="mt-4 text-[10px] font-medium tracking-[0.2em] text-neutral-600 uppercase dark:text-neutral-400 sm:mt-5 sm:text-[11px] sm:tracking-[0.24em]">
+                <motion.p
+                  initial={false}
+                  animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+                  transition={{ duration: 0.42, delay: isOpen ? 0.16 : 0, ease: [0.22, 1, 0.36, 1] }}
+                  className="mt-4 text-[10px] font-medium tracking-[0.2em] text-neutral-600 uppercase dark:text-neutral-400 sm:mt-5 sm:text-[11px] sm:tracking-[0.24em]"
+                >
                   {copy.ledgerKicker}
-                </p>
+                </motion.p>
 
-                <h1 className="mt-1.5 font-display text-3xl font-semibold tracking-tight text-neutral-950 text-balance dark:text-white sm:text-5xl">
+                <motion.h1
+                  initial={false}
+                  animate={isOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
+                  transition={{ duration: 0.48, delay: isOpen ? 0.2 : 0, ease: [0.22, 1, 0.36, 1] }}
+                  className="mt-1.5 font-display text-3xl font-semibold tracking-tight text-neutral-950 text-balance dark:text-white sm:text-5xl"
+                >
                   {copy.title}
-                </h1>
+                </motion.h1>
 
                 <div
                   aria-hidden="true"
@@ -2417,7 +2536,7 @@ export function ScrollArtifact({
           onPointerDown={handlePullPointerDown}
           onPointerMove={handlePullPointerMove}
           onPointerUp={handlePullPointerUp}
-          onPointerCancel={handlePullPointerUp}
+          onPointerCancel={handlePullPointerCancel}
           whileHover={{ scale: 1.008 }}
           whileTap={{ scale: 0.992 }}
           transition={{ type: 'spring', stiffness: 400, damping: 26 }}
@@ -2425,7 +2544,7 @@ export function ScrollArtifact({
           title={isOpen ? copy.clickToCloseHint : copy.clickToOpen}
           style={{
             y: bottomRodPullY,
-            touchAction: 'none',
+            touchAction: 'manipulation',
           }}
           className="group relative z-20 flex w-full cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
         >
@@ -2441,14 +2560,15 @@ export function ScrollArtifact({
           />
           <div className="scroll-rod-bottom relative flex h-10 flex-1 items-center justify-center overflow-hidden border-y border-neutral-400 shadow-[0_18px_38px_rgba(0,0,0,0.22)] transition-all duration-200 group-hover:brightness-105 dark:border-neutral-700 dark:shadow-[0_22px_48px_rgba(0,0,0,0.92)] sm:h-11">
             <motion.span
+              key={isOpen ? `bottom-glint-open-${openCycle}` : 'bottom-glint-closed'}
               aria-hidden="true"
-              initial={false}
+              initial={{ y: isOpen ? '120%' : '-120%', opacity: 0 }}
               animate={{
                 y: isOpen ? ['120%', '-120%'] : ['-120%', '120%'],
-                opacity: [0, 0.45, 0],
+                opacity: [0, 0.55, 0],
               }}
-              transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-none absolute inset-x-0 h-3 bg-gradient-to-b from-transparent via-white/50 to-transparent dark:via-white/25"
+              transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-none absolute inset-x-0 h-3 bg-gradient-to-b from-transparent via-white/60 to-transparent dark:via-white/35"
             />
             <motion.span
               aria-hidden="true"

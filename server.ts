@@ -261,6 +261,16 @@ function buildDiscordAvatarUrl(
   return null;
 }
 
+function decodeDiscordSnowflakeMs(id: string | null | undefined): number | null {
+  if (!id || !isValidSnowflake(id)) return null;
+  try {
+    const ms = Number((BigInt(id) >> 22n) + 1420070400000n);
+    return Number.isFinite(ms) ? ms : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchFromDiscordApi(): Promise<RosterPayload> {
   const token = process.env.DISCORD_BOT_TOKEN?.trim() ?? '';
   const guildId = process.env.DISCORD_GUILD_ID?.trim() ?? '';
@@ -278,7 +288,7 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
   };
 
   const [guildRes, rolesRes, membersRes] = await Promise.all([
-    fetch(`https://discord.com/api/v10/guilds/${guildId}`, { headers }),
+    fetch(`https://discord.com/api/v10/guilds/${guildId}?with_counts=true`, { headers }),
     fetch(`https://discord.com/api/v10/guilds/${guildId}/roles`, { headers }),
     fetch(`https://discord.com/api/v10/guilds/${guildId}/members?limit=1000`, { headers }),
   ]);
@@ -296,7 +306,10 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
     );
   }
 
-  const guild = (await guildRes.json()) as DiscordGuild;
+  const guild = (await guildRes.json()) as DiscordGuild & {
+    approximate_member_count?: number;
+    approximate_presence_count?: number;
+  };
   const roles = (await rolesRes.json()) as DiscordRole[];
   const rawMembers = (await membersRes.json()) as DiscordMember[];
 
@@ -349,64 +362,141 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
     return a.displayName.localeCompare(b.displayName);
   });
 
-  // Best-effort tally of today's Discord messages across visible text channels
-  const msgCountByUser = new Map<string, number>();
+  // Tally today's & 7-day Discord messages across most-recently-active channels & active threads
+  const msgTodayByUser = new Map<string, number>();
+  const msgWeekByUser = new Map<string, number>();
   const lastActiveByUser = new Map<string, string>();
   let activitySource: ActivityStats['source'] = 'none';
+  let readableChannels = 0;
 
   try {
-    const channelsRes = await fetch(`https://discord.com/api/v10/guilds/${guildId}/channels`, { headers });
+    const [channelsRes, threadsRes] = await Promise.all([
+      fetch(`https://discord.com/api/v10/guilds/${guildId}/channels`, { headers }),
+      fetch(`https://discord.com/api/v10/guilds/${guildId}/threads/active`, { headers }),
+    ]);
+
+    const candidateChannels: Array<{ id: string; last_message_id?: string | null }> = [];
+
     if (channelsRes.ok) {
       const channels = (await channelsRes.json()) as Array<{
         id: string;
         type: number;
         last_message_id?: string | null;
       }>;
-      const textChannels = channels
-        .filter((c) => (c.type === 0 || c.type === 5) && c.last_message_id)
-        .slice(0, 8);
+      for (const ch of channels) {
+        if ((ch.type === 0 || ch.type === 5 || ch.type === 2) && ch.last_message_id) {
+          candidateChannels.push(ch);
+        }
+      }
+    }
 
-      const utcStartOfToday = new Date();
-      utcStartOfToday.setUTCHours(0, 0, 0, 0);
-      const todayCutoffMs = utcStartOfToday.getTime();
-
-      const msgResults = await Promise.allSettled(
-        textChannels.map(async (ch) => {
-          const r = await fetch(
-            `https://discord.com/api/v10/channels/${ch.id}/messages?limit=100`,
-            { headers },
-          );
-          if (!r.ok) return [];
-          return (await r.json()) as Array<{
-            timestamp: string;
-            author?: { id: string; bot?: boolean };
-          }>;
-        }),
-      );
-
-      for (const resItem of msgResults) {
-        if (resItem.status !== 'fulfilled') continue;
-        for (const msg of resItem.value) {
-          if (!msg.author || msg.author.bot) continue;
-          const tsMs = Date.parse(msg.timestamp);
-          if (!Number.isFinite(tsMs) || tsMs < todayCutoffMs) continue;
-          activitySource = 'discord_messages';
-          msgCountByUser.set(msg.author.id, (msgCountByUser.get(msg.author.id) ?? 0) + 1);
-          const prev = lastActiveByUser.get(msg.author.id);
-          if (!prev || tsMs > Date.parse(prev)) {
-            lastActiveByUser.set(msg.author.id, new Date(tsMs).toISOString());
+    if (threadsRes.ok) {
+      const threadsPayload = (await threadsRes.json()) as {
+        threads?: Array<{ id: string; last_message_id?: string | null }>;
+      };
+      if (Array.isArray(threadsPayload.threads)) {
+        for (const th of threadsPayload.threads) {
+          if (th.last_message_id) {
+            candidateChannels.push(th);
           }
         }
       }
+    }
+
+    const utcStartOfToday = new Date();
+    utcStartOfToday.setUTCHours(0, 0, 0, 0);
+    const todayCutoffMs = utcStartOfToday.getTime();
+    const weekCutoffMs = todayCutoffMs - 6 * 86_400_000;
+
+    // Sort newest activity first so busy channels are never missed
+    const activeChannels = candidateChannels
+      .filter((ch) => {
+        const lastMs = decodeDiscordSnowflakeMs(ch.last_message_id);
+        return lastMs === null || lastMs >= weekCutoffMs;
+      })
+      .sort((a, b) => {
+        const aId = a.last_message_id && isValidSnowflake(a.last_message_id) ? BigInt(a.last_message_id) : 0n;
+        const bId = b.last_message_id && isValidSnowflake(b.last_message_id) ? BigInt(b.last_message_id) : 0n;
+        return aId > bId ? -1 : aId < bId ? 1 : 0;
+      })
+      .slice(0, 15);
+
+    const seenMessageIds = new Set<string>();
+
+    const channelResults = await Promise.allSettled(
+      activeChannels.map(async (ch) => {
+        const collected: Array<{
+          id: string;
+          timestamp: string;
+          author?: { id: string; bot?: boolean };
+        }> = [];
+        let beforeId: string | undefined;
+
+        for (let page = 0; page < 3; page++) {
+          const qs = beforeId ? `?limit=100&before=${beforeId}` : '?limit=100';
+          const r = await fetch(`https://discord.com/api/v10/channels/${ch.id}/messages${qs}`, { headers });
+          if (!r.ok) {
+            return { ok: page > 0, messages: collected };
+          }
+          const batch = (await r.json()) as Array<{
+            id: string;
+            timestamp: string;
+            author?: { id: string; bot?: boolean };
+          }>;
+          if (!Array.isArray(batch) || batch.length === 0) {
+            return { ok: true, messages: collected };
+          }
+          collected.push(...batch);
+          const oldest = batch[batch.length - 1];
+          const oldestMs = oldest ? Date.parse(oldest.timestamp) : 0;
+          if (batch.length < 100 || !Number.isFinite(oldestMs) || oldestMs < todayCutoffMs) {
+            return { ok: true, messages: collected };
+          }
+          beforeId = oldest.id;
+        }
+        return { ok: true, messages: collected };
+      }),
+    );
+
+    for (const resItem of channelResults) {
+      if (resItem.status !== 'fulfilled' || !resItem.value.ok) continue;
+      readableChannels++;
+      for (const msg of resItem.value.messages) {
+        if (!msg.id || seenMessageIds.has(msg.id)) continue;
+        seenMessageIds.add(msg.id);
+        if (!msg.author || msg.author.bot) continue;
+        const tsMs = Date.parse(msg.timestamp);
+        if (!Number.isFinite(tsMs)) continue;
+
+        const prev = lastActiveByUser.get(msg.author.id);
+        if (!prev || tsMs > Date.parse(prev)) {
+          lastActiveByUser.set(msg.author.id, new Date(tsMs).toISOString());
+        }
+
+        if (tsMs >= weekCutoffMs) {
+          msgWeekByUser.set(msg.author.id, (msgWeekByUser.get(msg.author.id) ?? 0) + 1);
+        }
+        if (tsMs >= todayCutoffMs) {
+          msgTodayByUser.set(msg.author.id, (msgTodayByUser.get(msg.author.id) ?? 0) + 1);
+        }
+      }
+    }
+
+    if (readableChannels > 0) {
+      activitySource = 'discord_messages';
     }
   } catch {
     // Non-fatal if bot lacks Read Message History permission
   }
 
   for (const member of members) {
-    const count = msgCountByUser.get(member.id);
-    if (count !== undefined) {
-      member.messagesToday = count;
+    const todayCount = msgTodayByUser.get(member.id);
+    if (todayCount !== undefined) {
+      member.messagesToday = todayCount;
+    }
+    const weekCount = msgWeekByUser.get(member.id);
+    if (weekCount !== undefined) {
+      member.messagesWeek = weekCount;
     }
     const lastActive = lastActiveByUser.get(member.id);
     if (lastActive) {
@@ -418,6 +508,17 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
     ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=256`
     : null;
 
+  const activityStats =
+    computeActivityStats(members, activitySource) ??
+    (activitySource === 'discord_messages'
+      ? {
+          totalMessagesToday: 0,
+          activeSpeakersToday: 0,
+          topActive: [],
+          source: 'discord_messages' as const,
+        }
+      : null);
+
   const roster: RosterPayload = {
     guildId: guild.id,
     guildName: sanitizeText(guild.name, 100) || 'La Famiglia',
@@ -425,7 +526,13 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
     createdAt: decodeDiscordSnowflakeIso(guild.id),
     syncedAt: new Date().toISOString(),
     syncSource: 'discord_api',
-    activityStats: computeActivityStats(members, activitySource),
+    inviteMemberCount:
+      typeof guild.approximate_member_count === 'number' ? guild.approximate_member_count : undefined,
+    inviteOnlineCount:
+      typeof guild.approximate_presence_count === 'number'
+        ? guild.approximate_presence_count
+        : undefined,
+    activityStats,
     members,
   };
 
@@ -462,7 +569,7 @@ async function startServer() {
     });
   });
 
-  app.get('/api/members', async (_req, res) => {
+  app.get(['/api/members', '/mafia/api/members'], async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
       let roster = await readRoster();
@@ -470,9 +577,13 @@ async function startServer() {
         process.env.DISCORD_BOT_TOKEN?.trim() && process.env.DISCORD_GUILD_ID?.trim(),
       );
       const lastSyncMs = roster.syncedAt ? Date.parse(roster.syncedAt) : 0;
-      const isStale = !lastSyncMs || Date.now() - lastSyncMs > 60_000;
+      const forceRefresh = req.query.refresh === '1';
+      const isStale = !lastSyncMs || Date.now() - lastSyncMs > 25_000;
 
-      if (canPullLive && (roster.members.length === 0 || (roster.syncSource === 'discord_api' && isStale))) {
+      if (
+        canPullLive &&
+        (forceRefresh || roster.members.length === 0 || (roster.syncSource === 'discord_api' && isStale))
+      ) {
         try {
           roster = await fetchFromDiscordApi();
         } catch (pullError) {
@@ -485,8 +596,8 @@ async function startServer() {
       res.json({
         ...roster,
         createdAt: roster.createdAt ?? decodeDiscordSnowflakeIso(roster.guildId),
-        inviteMemberCount: inviteStats.memberCount,
-        inviteOnlineCount: inviteStats.onlineCount,
+        inviteMemberCount: inviteStats.memberCount ?? roster.inviteMemberCount,
+        inviteOnlineCount: inviteStats.onlineCount ?? roster.inviteOnlineCount,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to load roster.';
