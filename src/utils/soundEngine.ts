@@ -479,26 +479,52 @@ class ArchivalSoundEngine {
     this.ensureMotionBed(ctx, dry, wet);
     const t = ctx.currentTime;
 
-    const src = ctx.createBufferSource();
-    src.buffer = this.getPaperBuffer(ctx);
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(920, t);
-    filter.frequency.exponentialRampToValueAtTime(310, t + 0.72);
+    // 1. Soft bottom rod lift
+    this.playWoodKnock(ctx, dry, wet, t, 148, 0.11, 0.35);
 
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.18, t + 0.14);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.76);
+    // 2. Heavy vellum parchment gathering upward
+    const bodyNoise = ctx.createBufferSource();
+    bodyNoise.buffer = this.getPaperBuffer(ctx);
+    const bodyFilter = ctx.createBiquadFilter();
+    bodyFilter.type = 'lowpass';
+    bodyFilter.frequency.setValueAtTime(940, t + 0.02);
+    bodyFilter.frequency.exponentialRampToValueAtTime(290, t + 0.74);
 
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(dry);
-    gain.connect(wet);
-    src.start(t, 0.25, 0.8);
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.0001, t + 0.01);
+    bodyGain.gain.linearRampToValueAtTime(0.19, t + 0.16);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.78);
 
-    this.playFeltNote(ctx, dry, wet, 196.0, t + 0.04, 0.55, 0.028);
-    this.playWoodKnock(ctx, dry, wet, t + 0.68, 108, 0.15, 0.55);
+    bodyNoise.connect(bodyFilter);
+    bodyFilter.connect(bodyGain);
+    bodyGain.connect(dry);
+    bodyGain.connect(wet);
+    bodyNoise.start(t + 0.01, 0.25, 0.82);
+
+    const airNoise = ctx.createBufferSource();
+    airNoise.buffer = this.getPaperBuffer(ctx);
+    const airFilter = ctx.createBiquadFilter();
+    airFilter.type = 'bandpass';
+    airFilter.frequency.setValueAtTime(2200, t + 0.03);
+    airFilter.frequency.exponentialRampToValueAtTime(1020, t + 0.7);
+    airFilter.Q.setValueAtTime(0.75, t);
+
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.0001, t + 0.02);
+    airGain.gain.linearRampToValueAtTime(0.048, t + 0.14);
+    airGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+
+    airNoise.connect(airFilter);
+    airFilter.connect(airGain);
+    airGain.connect(dry);
+    airNoise.start(t + 0.02, 0.6, 0.76);
+
+    // 3. Subtle descending noir felt cadence (A3 -> D3)
+    this.playFeltNote(ctx, dry, wet, 220.0, t + 0.03, 0.48, 0.028);
+    this.playFeltNote(ctx, dry, wet, 146.83, t + 0.14, 0.56, 0.036);
+
+    // 4. Settled clasp lock
+    this.playWoodKnock(ctx, dry, wet, t + 0.68, 108, 0.17, 0.58);
   }
 
   /** Warm muted felt-piano dyad when copying a member username */

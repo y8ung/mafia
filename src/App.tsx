@@ -5,6 +5,7 @@ import { PhysicalButton, triggerHaptic } from './components/PhysicalControl';
 import { ScrollArtifact } from './components/ScrollArtifact';
 import { getCopy, type Language, type ThemeMode } from './i18n';
 import type { RosterPayload } from './types/roster';
+import { soundEngine } from './utils/soundEngine';
 
 const API_BASE = 'https://mafia-e6uj.onrender.com';
 
@@ -71,13 +72,17 @@ export default function App() {
   }, [fetchSyncedMembers]);
 
   const handleOpenScroll = () => {
+    if (isOpen) return;
     triggerHaptic(10);
+    soundEngine.playScrollUnfurl();
     setIsOpen(true);
     void fetchSyncedMembers();
   };
 
   const handleCloseScroll = () => {
+    if (!isOpen) return;
     triggerHaptic(7);
+    soundEngine.playScrollRollUp();
     setIsOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
