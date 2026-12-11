@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   AnimatePresence,
   motion,
   useMotionTemplate,
   useMotionValue,
   useReducedMotion,
+  useScroll,
   useSpring,
   useTransform,
 } from 'motion/react';
-import { ArrowUpRight, Check, Copy } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, RefreshCw, Search, X } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type { SyndicateMember } from '../types/roster';
 import { soundEngine } from '../utils/soundEngine';
@@ -19,11 +20,15 @@ interface ScrollArtifactProps {
   lang: Language;
   isOpen: boolean;
   isLoading: boolean;
+  isRefreshing?: boolean;
+  hasError?: boolean;
+  syncedAt?: string | null;
   members: SyndicateMember[];
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
   onOpen: () => void;
   onClose: () => void;
+  onRefresh?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -39,26 +44,58 @@ function formatYear(iso: string | null): string {
   return String(date.getFullYear());
 }
 
+function formatFullDate(iso: string | null, lang: Language): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function formatSyncTime(iso: string | null | undefined, lang: Language): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const copy = getCopy(lang);
+  const diffMs = Date.now() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60_000);
+  if (diffMins < 1) return copy.syncedJustNow;
+  if (diffMins < 60) return copy.syncedMinutesAgo(diffMins);
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return copy.syncedHoursAgo(diffHours);
+  return copy.syncedDateLabel(
+    date.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', {
+      month: 'short',
+      day: 'numeric',
+    }),
+  );
+}
+
 function ScrollFinial({ side }: { side: 'left' | 'right' }) {
   const isLeft = side === 'left';
   return (
     <motion.div
       aria-hidden="true"
       className="flex shrink-0 items-center"
-      whileHover={{ scaleY: 1.05 }}
+      whileHover={{ scaleY: 1.06 }}
       transition={{ type: 'spring', stiffness: 400, damping: 24 }}
     >
       {isLeft && (
-        <div className="h-5 w-2 rounded-l-full border border-neutral-700 bg-gradient-to-b from-neutral-500 via-neutral-900 to-black dark:border-neutral-600 sm:h-6 sm:w-2.5" />
+        <div className="h-5 w-2.5 rounded-l-full border border-neutral-700 bg-gradient-to-b from-neutral-400 via-neutral-900 to-black shadow-inner dark:border-neutral-600 sm:h-6 sm:w-3" />
       )}
       <div
-        className={`h-8 w-4 border border-neutral-700 bg-gradient-to-b from-neutral-700 via-neutral-950 to-black shadow-md dark:border-neutral-600 sm:h-10 sm:w-5 ${
+        className={`relative h-8 w-4 border border-neutral-700 bg-gradient-to-b from-neutral-600 via-neutral-950 to-black shadow-md dark:border-neutral-600 sm:h-10 sm:w-5 ${
           isLeft ? 'rounded-l-sm border-r-neutral-500' : 'rounded-r-sm border-l-neutral-500'
         }`}
-      />
-      <div className="h-9 w-1.5 border-y border-neutral-500 bg-gradient-to-b from-neutral-200 via-white to-neutral-500 dark:border-neutral-600 dark:from-neutral-500 dark:via-neutral-300 dark:to-neutral-800 sm:h-11" />
+      >
+        <span className="absolute inset-y-1 left-1/2 w-px -translate-x-1/2 bg-white/15" />
+      </div>
+      <div className="h-9 w-2 border-y border-neutral-500 bg-gradient-to-b from-neutral-200 via-white to-neutral-500 dark:border-neutral-600 dark:from-neutral-500 dark:via-neutral-200 dark:to-neutral-800 sm:h-11" />
       {!isLeft && (
-        <div className="h-5 w-2 rounded-r-full border border-neutral-700 bg-gradient-to-b from-neutral-500 via-neutral-900 to-black dark:border-neutral-600 sm:h-6 sm:w-2.5" />
+        <div className="h-5 w-2.5 rounded-r-full border border-neutral-700 bg-gradient-to-b from-neutral-400 via-neutral-900 to-black shadow-inner dark:border-neutral-600 sm:h-6 sm:w-3" />
       )}
     </motion.div>
   );
@@ -73,6 +110,8 @@ function MemberAvatar({ member }: { member: SyndicateMember }) {
         <img
           src={member.avatarUrl}
           alt={member.displayName}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           className="h-14 w-14 rounded-full object-cover grayscale contrast-125 transition-all duration-200 group-hover:contrast-150"
@@ -94,31 +133,51 @@ function MemberAvatar({ member }: { member: SyndicateMember }) {
 interface RosterMemberRowProps {
   member: SyndicateMember;
   index: number;
+  rankNumber: number;
+  isLeader: boolean;
   isOpen: boolean;
   isRtl: boolean;
   isCopied: boolean;
+  isExpanded: boolean;
   sinceText: string;
+  fullJoinedDate: string;
+  joinedDateLabel: string;
+  ranksLabel: string;
   copiedLabel: string;
   copyUsernameHint: string;
+  expandDetailsLabel: string;
+  collapseDetailsLabel: string;
   onCopy: (member: SyndicateMember) => void;
+  onToggleExpand: (memberId: string) => void;
 }
 
 function RosterMemberRow({
   member,
   index,
+  rankNumber,
+  isLeader,
   isOpen,
   isRtl,
   isCopied,
+  isExpanded,
   sinceText,
+  fullJoinedDate,
+  joinedDateLabel,
+  ranksLabel,
   copiedLabel,
   copyUsernameHint,
+  expandDetailsLabel,
+  collapseDetailsLabel,
   onCopy,
+  onToggleExpand,
 }: RosterMemberRowProps) {
   const rowRef = useRef<HTMLButtonElement | null>(null);
   const pointerX = useMotionValue(50);
   const pointerY = useMotionValue(50);
   const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
-  const isLeader = index === 0;
+
+  const hasDossierDetails =
+    member.roles.length > 1 || Boolean(member.bio) || Boolean(fullJoinedDate);
 
   const spotlight = useMotionTemplate`radial-gradient(280px circle at ${pointerX}% ${pointerY}%, rgba(128,128,128,0.12), transparent 72%)`;
 
@@ -162,114 +221,199 @@ function RosterMemberRow({
       }
       className={isLeader ? 'border-b border-neutral-300 dark:border-neutral-700' : ''}
     >
-      <motion.button
-        ref={rowRef}
-        type="button"
-        onClick={() => onCopy(member)}
-        onPointerEnter={(e) => {
-          if (e.pointerType === 'mouse') {
-            soundEngine.playHoverTick();
-          }
-        }}
-        onPointerMove={updatePointer}
-        onPointerDown={handlePointerDown}
-        whileHover={{ x: isRtl ? -4 : 4 }}
-        whileTap={{ scale: 0.985 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-        title={copyUsernameHint}
-        aria-label={`${member.displayName} (@${member.username}) — ${copyUsernameHint}`}
-        className="group relative -mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-sm px-3 py-5 text-start transition-colors duration-150 hover:bg-neutral-950/[0.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white"
-      >
-        <motion.span
-          aria-hidden="true"
-          style={{ backgroundImage: spotlight }}
-          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-active:opacity-100"
-        />
-
-        {ripple && (
+      <div className="flex items-center gap-1">
+        <motion.button
+          ref={rowRef}
+          type="button"
+          onClick={() => onCopy(member)}
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') {
+              soundEngine.playHoverTick();
+            }
+          }}
+          onPointerMove={updatePointer}
+          onPointerDown={handlePointerDown}
+          whileHover={{ x: isRtl ? -4 : 4 }}
+          whileTap={{ scale: 0.985 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+          title={copyUsernameHint}
+          aria-label={`${member.displayName} (@${member.username}) — ${copyUsernameHint}`}
+          className="group relative -ms-3 flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-sm px-3 py-5 text-start transition-colors duration-150 hover:bg-neutral-950/[0.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white"
+        >
           <motion.span
-            key={ripple.id}
             aria-hidden="true"
-            initial={{ scale: 0, opacity: 0.25 }}
-            animate={{ scale: 3.2, opacity: 0 }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            onAnimationComplete={() => setRipple(null)}
-            style={{ left: ripple.x, top: ripple.y }}
-            className="pointer-events-none absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-950/15 dark:bg-white/20"
+            style={{ backgroundImage: spotlight }}
+            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-active:opacity-100"
           />
-        )}
 
-        <div className="relative z-10 flex min-w-0 items-center gap-4 sm:gap-5">
-          <span className="hidden w-8 shrink-0 border-e border-neutral-200 pe-3 font-mono text-xs text-neutral-400 tabular-nums transition-colors duration-150 group-hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-600 dark:group-hover:text-neutral-200 sm:inline-block">
-            {String(index + 1).padStart(2, '0')}
-          </span>
-          <MemberAvatar member={member} />
-          <div className="min-w-0">
-            <h2
-              dir="auto"
-              className={`truncate font-display font-semibold text-neutral-950 dark:text-white ${
-                isLeader ? 'text-[28px] sm:text-[32px]' : 'text-2xl sm:text-[26px]'
-              }`}
-            >
-              {member.displayName}
-            </h2>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-600 dark:text-neutral-400">
-              <span
+          {ripple && (
+            <motion.span
+              key={ripple.id}
+              aria-hidden="true"
+              initial={{ scale: 0, opacity: 0.25 }}
+              animate={{ scale: 3.2, opacity: 0 }}
+              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              onAnimationComplete={() => setRipple(null)}
+              style={{ left: ripple.x, top: ripple.y }}
+              className="pointer-events-none absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-950/15 dark:bg-white/20"
+            />
+          )}
+
+          <div className="relative z-10 flex min-w-0 items-center gap-4 sm:gap-5">
+            <span className="hidden w-8 shrink-0 border-e border-neutral-200 pe-3 font-mono text-xs text-neutral-500 tabular-nums transition-colors duration-150 group-hover:text-neutral-950 dark:border-neutral-800 dark:text-neutral-500 dark:group-hover:text-neutral-200 sm:inline-block">
+              {String(rankNumber).padStart(2, '0')}
+            </span>
+            <MemberAvatar member={member} />
+            <div className="min-w-0">
+              <h2
                 dir="auto"
-                className="font-medium tracking-wider text-neutral-900 uppercase dark:text-neutral-200"
+                className={`truncate font-display font-semibold text-neutral-950 text-balance dark:text-white ${
+                  isLeader ? 'text-[28px] sm:text-[32px]' : 'text-2xl sm:text-[26px]'
+                }`}
               >
-                {member.primaryRole}
-              </span>
-              <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
-                ·
-              </span>
-              <span
-                dir="ltr"
-                className="font-mono text-neutral-500 transition-colors group-hover:text-neutral-900 dark:text-neutral-400 dark:group-hover:text-neutral-200"
-              >
-                @{member.username}
-              </span>
-            </p>
-          </div>
-        </div>
-
-        <div className="relative z-10 flex shrink-0 items-center gap-3">
-          <AnimatePresence mode="wait" initial={false}>
-            {isCopied ? (
-              <motion.span
-                key="copied"
-                initial={{ opacity: 0, scale: 0.88, y: 4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: -4 }}
-                transition={{ type: 'spring', stiffness: 460, damping: 24 }}
-                className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-neutral-950 dark:text-white"
-              >
-                <Check className="h-3.5 w-3.5" />
-                <span>{copiedLabel}</span>
-              </motion.span>
-            ) : (
-              <motion.span
-                key="meta"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="inline-flex items-center gap-2.5"
-              >
-                {sinceText && (
-                  <span className="font-mono text-xs text-neutral-500 tabular-nums dark:text-neutral-400">
-                    {sinceText}
-                  </span>
+                {member.displayName}
+              </h2>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-600 dark:text-neutral-400">
+                <span
+                  dir="auto"
+                  className="font-medium tracking-wider text-neutral-900 uppercase dark:text-neutral-200"
+                >
+                  {member.primaryRole}
+                </span>
+                {member.roles.length > 1 && (
+                  <>
+                    <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                      ·
+                    </span>
+                    <span
+                      dir="auto"
+                      className="truncate max-w-[16ch] text-neutral-600 dark:text-neutral-400"
+                    >
+                      {member.roles[1]}
+                      {member.roles.length > 2 ? ` +${member.roles.length - 2}` : ''}
+                    </span>
+                  </>
                 )}
-                <Copy
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 text-neutral-400 opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-neutral-500"
-                />
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </div>
-      </motion.button>
+                <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                  ·
+                </span>
+                <span
+                  dir="ltr"
+                  className="font-mono text-neutral-600 transition-colors group-hover:text-neutral-950 dark:text-neutral-400 dark:group-hover:text-neutral-200"
+                >
+                  @{member.username}
+                </span>
+              </p>
+              {member.bio && !isExpanded && (
+                <p
+                  dir="auto"
+                  className="mt-1 line-clamp-1 font-display text-sm italic text-neutral-600 dark:text-neutral-400"
+                >
+                  {member.bio}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="relative z-10 flex shrink-0 items-center gap-3">
+            <AnimatePresence mode="wait" initial={false}>
+              {isCopied ? (
+                <motion.span
+                  key="copied"
+                  initial={{ opacity: 0, scale: 0.88, y: 4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.9, y: -4 }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 24 }}
+                  className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-neutral-950 dark:text-white"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{copiedLabel}</span>
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="meta"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="inline-flex items-center gap-2.5"
+                >
+                  {sinceText && (
+                    <span className="font-mono text-xs text-neutral-600 tabular-nums dark:text-neutral-400">
+                      {sinceText}
+                    </span>
+                  )}
+                  <Copy
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 text-neutral-500 opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-neutral-400"
+                  />
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.button>
+
+        {hasDossierDetails && (
+          <button
+            type="button"
+            onClick={() => onToggleExpand(member.id)}
+            aria-expanded={isExpanded}
+            aria-label={isExpanded ? collapseDetailsLabel : expandDetailsLabel}
+            title={isExpanded ? collapseDetailsLabel : expandDetailsLabel}
+            className="-me-2 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-sm text-neutral-500 transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:outline-white"
+          >
+            <ChevronDown
+              className={`h-4 w-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
+      </div>
+
+      <AnimatePresence initial={false}>
+        {isExpanded && hasDossierDetails && (
+          <motion.div
+            key="dossier"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="ms-0 border-t border-neutral-200/70 pt-3 pb-4 text-xs text-neutral-600 dark:border-neutral-800/70 dark:text-neutral-400 sm:ms-12">
+              {member.bio && (
+                <p
+                  dir="auto"
+                  className="mb-2.5 max-w-2xl font-display text-base leading-relaxed italic text-neutral-800 dark:text-neutral-200"
+                >
+                  {member.bio}
+                </p>
+              )}
+              <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                {fullJoinedDate && (
+                  <div className="flex items-baseline gap-2">
+                    <dt className="font-mono text-[11px] tracking-wider text-neutral-500 uppercase dark:text-neutral-500">
+                      {joinedDateLabel}
+                    </dt>
+                    <dd className="font-mono tabular-nums text-neutral-800 dark:text-neutral-200">
+                      {fullJoinedDate}
+                    </dd>
+                  </div>
+                )}
+                {member.roles.length > 0 && (
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <dt className="font-mono text-[11px] tracking-wider text-neutral-500 uppercase dark:text-neutral-500">
+                      {ranksLabel}
+                    </dt>
+                    <dd dir="auto" className="text-neutral-800 dark:text-neutral-200">
+                      {member.roles.join(' · ')}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.li>
   );
 }
@@ -278,22 +422,38 @@ export function ScrollArtifact({
   lang,
   isOpen,
   isLoading,
+  isRefreshing = false,
+  hasError = false,
+  syncedAt = null,
   members,
   inviteMemberCount,
   inviteOnlineCount,
   onOpen,
   onClose,
+  onRefresh,
 }: ScrollArtifactProps) {
   const copy = getCopy(lang);
   const isRtl = lang === 'ar';
   const prefersReducedMotion = useReducedMotion();
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const [timeTick, setTimeTick] = useState(0);
   const [isPressed, setIsPressed] = useState(false);
+  const [isPullReady, setIsPullReady] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedRole, setSelectedRole] = useState<string>('ALL');
   const copyTimerRef = useRef<number | null>(null);
+  const inviteCopyTimerRef = useRef<number | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const dragOriginY = useRef<number | null>(null);
   const dragDidMove = useRef(false);
   const lastPullStep = useRef(0);
+  const pullReadyRef = useRef(false);
+  const { scrollYProgress } = useScroll();
+  const smoothReadProgress = useSpring(scrollYProgress, { stiffness: 260, damping: 30, restDelta: 0.001 });
 
   const rawPointerX = useMotionValue(0);
   const rawPointerY = useMotionValue(0);
@@ -307,7 +467,27 @@ export function ScrollArtifact({
 
   useEffect(() => {
     closedFactorTarget.set(isOpen ? 0 : 1);
+    if (!isOpen) {
+      setSearchQuery('');
+      setSelectedRole('ALL');
+      setExpandedId(null);
+      setShowBackToTop(false);
+    }
   }, [isOpen, closedFactorTarget]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const id = window.setInterval(() => setTimeTick((n) => n + 1), 30_000);
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 420);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [isOpen]);
 
   const springConfig = { stiffness: 150, damping: 22, mass: 0.85 };
   const gyroSpringConfig = { stiffness: 120, damping: 18, mass: 0.8 };
@@ -544,6 +724,9 @@ export function ScrollArtifact({
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      if (inviteCopyTimerRef.current !== null) {
+        window.clearTimeout(inviteCopyTimerRef.current);
+      }
     };
   }, []);
 
@@ -576,6 +759,8 @@ export function ScrollArtifact({
     dragOriginY.current = e.clientY;
     dragDidMove.current = false;
     lastPullStep.current = 0;
+    pullReadyRef.current = false;
+    setIsPullReady(false);
     setIsPressed(true);
     triggerHaptic(5);
     soundEngine.playTapDetent();
@@ -596,6 +781,15 @@ export function ScrollArtifact({
       lastPullStep.current = step;
       soundEngine.playPullTick(Math.min(1, Math.abs(delta) / 56));
     }
+    const thresholdReached = !isOpen ? delta >= 44 : delta <= -44;
+    if (thresholdReached !== pullReadyRef.current) {
+      pullReadyRef.current = thresholdReached;
+      setIsPullReady(thresholdReached);
+      if (thresholdReached) {
+        triggerHaptic(8);
+        soundEngine.playThresholdSnap();
+      }
+    }
     if (!isOpen) {
       rawPullY.set(Math.max(-12, Math.min(90, delta * 0.65)));
     } else {
@@ -607,6 +801,8 @@ export function ScrollArtifact({
     if (dragOriginY.current === null) return;
     const delta = e.clientY - dragOriginY.current;
     dragOriginY.current = null;
+    pullReadyRef.current = false;
+    setIsPullReady(false);
     setIsPressed(false);
     rawPullY.set(0);
 
@@ -674,13 +870,109 @@ export function ScrollArtifact({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable;
+
+      if ((e.key === '/' && !isTyping) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
+        if (searchInputRef.current) {
+          e.preventDefault();
+          soundEngine.playTapDetent();
+          searchInputRef.current.focus();
+          searchInputRef.current.select();
+        }
+        return;
+      }
+
       if (e.key === 'Escape') {
+        if (searchQuery && document.activeElement === searchInputRef.current) {
+          e.preventDefault();
+          soundEngine.playTapDetent();
+          setSearchQuery('');
+          return;
+        }
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, searchQuery]);
+
+  const distinctRoles = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const m of members) {
+      const role = m.primaryRole?.trim();
+      if (role && !seen.has(role)) {
+        seen.add(role);
+        list.push(role);
+      }
+    }
+    return list.slice(0, 6);
+  }, [members]);
+
+  const filteredMembers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return members.filter((m) => {
+      if (selectedRole !== 'ALL' && m.primaryRole !== selectedRole) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        m.displayName.toLowerCase().includes(q) ||
+        m.username.toLowerCase().includes(q) ||
+        m.primaryRole.toLowerCase().includes(q) ||
+        m.roles.some((r) => r.toLowerCase().includes(q))
+      );
+    });
+  }, [members, searchQuery, selectedRole]);
+
+  const syncLabel = useMemo(() => {
+    void timeTick;
+    return formatSyncTime(syncedAt, lang);
+  }, [syncedAt, lang, timeTick]);
+
+  const handleToggleExpand = (memberId: string) => {
+    const opening = expandedId !== memberId;
+    soundEngine.playDossierFold(opening);
+    triggerHaptic(5);
+    setExpandedId(opening ? memberId : null);
+  };
+
+  const handleCopyInvite = async () => {
+    const url = 'https://discord.gg/zFkbjJKj4';
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        ok = document.execCommand('copy');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+    if (ok) {
+      triggerHaptic(8);
+      soundEngine.playCopyChime();
+      setCopiedInvite(true);
+      if (inviteCopyTimerRef.current !== null) {
+        window.clearTimeout(inviteCopyTimerRef.current);
+      }
+      inviteCopyTimerRef.current = window.setTimeout(() => {
+        setCopiedInvite(false);
+      }, 1600);
+    }
+  };
 
   const headerCountText =
     members.length > 0
@@ -698,6 +990,13 @@ export function ScrollArtifact({
       onPointerCancel={handleStagePointerEnd}
       className="perspective-stage relative flex min-h-screen w-full flex-col items-center justify-center px-4 pt-20 pb-16 sm:px-6"
     >
+      {isOpen && filteredMembers.length > 4 && !prefersReducedMotion && (
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX: smoothReadProgress }}
+          className="pointer-events-none fixed top-0 right-0 left-0 z-50 h-[2px] origin-left bg-neutral-950/75 dark:bg-white/75"
+        />
+      )}
       <motion.div
         aria-hidden="true"
         initial={{ opacity: 0, scale: 0.98 }}
@@ -723,7 +1022,7 @@ export function ScrollArtifact({
             animate={{ opacity: 1, y: 0, transition: { duration: 0.36, delay: 0.25 } }}
             exit={{ opacity: 0, y: -10, transition: { duration: 0.16 } }}
             style={{ x: captionX }}
-            className="mb-8 text-xs font-medium tracking-[0.28em] text-neutral-500 uppercase dark:text-neutral-400"
+            className="mb-8 text-xs font-medium tracking-[0.26em] text-neutral-600 uppercase dark:text-neutral-400"
           >
             {copy.subtitle}
           </motion.span>
@@ -828,7 +1127,11 @@ export function ScrollArtifact({
                 style={{ rotateZ: ribbonTilt }}
                 className="absolute h-28 w-14 origin-top border-x border-white/15 bg-gradient-to-r from-neutral-950 via-neutral-800 to-neutral-950 shadow-[0_0_26px_rgba(0,0,0,0.55)] [clip-path:polygon(0%_0%,100%_0%,100%_94%,50%_87%,0%_94%)] sm:h-32 sm:w-16"
               />
-              <div className="relative overflow-hidden rounded-full border border-neutral-800 bg-black p-1 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-white/20 transition-all duration-200 group-hover:ring-white/60 dark:border-neutral-500 dark:shadow-[0_14px_42px_rgba(0,0,0,0.92)]">
+              <div className="relative overflow-hidden rounded-full border border-neutral-800 bg-black p-1 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-white/25 transition-all duration-200 group-hover:ring-white/70 dark:border-neutral-500 dark:shadow-[0_14px_42px_rgba(0,0,0,0.92)]">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-1.5 z-10 rounded-full border border-white/20"
+                />
                 <img
                   src={fedoraSeal}
                   alt={copy.title}
@@ -853,8 +1156,14 @@ export function ScrollArtifact({
               : { opacity: 1, transition: { duration: 0.45, delay: 0.45 } }
           }
           style={{ height: closedCoreHeight }}
-          className="closed-roll-core mx-6 overflow-hidden border-x border-neutral-400 dark:border-neutral-700 sm:mx-8"
-        />
+          className="closed-roll-core relative mx-6 flex items-center justify-center overflow-hidden border-x border-neutral-400 dark:border-neutral-700 sm:mx-8"
+        >
+          {isPullReady && !isOpen && (
+            <span className="font-mono text-[10px] tracking-[0.22em] text-neutral-700 uppercase dark:text-neutral-300">
+              {copy.pullToOpenHint}
+            </span>
+          )}
+        </motion.div>
 
         <motion.div
           initial={false}
@@ -893,6 +1202,14 @@ export function ScrollArtifact({
             }}
             className="scroll-sheet relative mx-3 origin-top border-x border-neutral-300 p-3 text-neutral-950 dark:border-neutral-800 dark:text-neutral-100 sm:mx-7 sm:p-6"
           >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-black/[0.09] to-transparent dark:from-black/60"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/[0.09] to-transparent dark:from-black/60"
+            />
             <div className="relative border border-neutral-200 px-4 py-9 dark:border-neutral-800 sm:px-12 sm:py-14">
               <motion.span
                 aria-hidden="true"
@@ -935,6 +1252,10 @@ export function ScrollArtifact({
                   title={copy.clickToCloseHint}
                   className="cursor-pointer rounded-full border border-neutral-300 bg-black p-0.5 shadow-sm ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:ring-white/10 dark:focus-visible:outline-white"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-1.5 z-10 rounded-full border border-white/20"
+                  />
                   <img
                     src={fedoraSeal}
                     alt={copy.title}
@@ -948,11 +1269,11 @@ export function ScrollArtifact({
                   />
                 </PhysicalButton>
 
-                <p className="mt-5 text-[11px] font-medium tracking-[0.26em] text-neutral-500 uppercase dark:text-neutral-400">
+                <p className="mt-5 text-[11px] font-medium tracking-[0.24em] text-neutral-600 uppercase dark:text-neutral-400">
                   {copy.ledgerKicker}
                 </p>
 
-                <h1 className="mt-1.5 font-display text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white sm:text-5xl">
+                <h1 className="mt-1.5 font-display text-4xl font-semibold tracking-tight text-neutral-950 text-balance dark:text-white sm:text-5xl">
                   {copy.title}
                 </h1>
 
@@ -977,19 +1298,177 @@ export function ScrollArtifact({
                   />
                 </div>
 
-                <p className="mt-3 font-mono text-xs tracking-widest text-neutral-500 uppercase tabular-nums dark:text-neutral-400">
-                  {headerCountText}
-                </p>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-mono text-xs tracking-wider text-neutral-600 uppercase tabular-nums dark:text-neutral-400">
+                  <span>{headerCountText}</span>
+                  {distinctRoles.length > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                        ·
+                      </span>
+                      <span>{copy.rolesCountLabel(distinctRoles.length)}</span>
+                    </>
+                  )}
+                  {syncLabel && (
+                    <>
+                      <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                        ·
+                      </span>
+                      <span>{syncLabel}</span>
+                    </>
+                  )}
+                  {onRefresh && (
+                    <button
+                      type="button"
+                      onClick={onRefresh}
+                      disabled={isRefreshing}
+                      aria-label={copy.refreshLabel}
+                      title={copy.refreshLabel}
+                      className="-m-1.5 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm text-neutral-600 transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 disabled:opacity-40 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:outline-white"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                    </button>
+                  )}
+                </div>
               </motion.div>
 
+              {!isLoading && members.length > 0 && (
+                <div className="border-b border-neutral-200 py-4 dark:border-neutral-800">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <label className="relative flex min-h-[40px] min-w-0 flex-1 items-center border-b border-neutral-300 pb-1 transition-colors focus-within:border-neutral-950 dark:border-neutral-700 dark:focus-within:border-white sm:max-w-xs">
+                      <Search
+                        aria-hidden="true"
+                        className="me-2.5 h-3.5 w-3.5 shrink-0 text-neutral-500 dark:text-neutral-400"
+                      />
+                      <input
+                        ref={searchInputRef}
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={copy.searchPlaceholder}
+                        className="w-full min-w-0 bg-transparent py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:outline-none dark:text-neutral-100 dark:placeholder:text-neutral-500"
+                      />
+                      {!searchQuery && (
+                        <kbd
+                          aria-hidden="true"
+                          className="ms-1.5 hidden shrink-0 font-mono text-[10px] text-neutral-400 dark:text-neutral-600 sm:inline-block"
+                        >
+                          /
+                        </kbd>
+                      )}
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playTapDetent();
+                            setSearchQuery('');
+                          }}
+                          aria-label={copy.clearFilterLabel}
+                          className="-me-1.5 ms-1 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center text-neutral-500 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </label>
+
+                    {distinctRoles.length > 1 && (
+                      <div
+                        role="tablist"
+                        aria-label="Filter by rank"
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                        onKeyDown={(e) => {
+                          const allTabs = ['ALL', ...distinctRoles] as const;
+                          const idx = allTabs.indexOf(selectedRole as (typeof allTabs)[number]);
+                          if (idx < 0) return;
+                          const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
+                          const prevKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
+                          let targetIdx: number | null = null;
+                          if (e.key === nextKey) targetIdx = (idx + 1) % allTabs.length;
+                          else if (e.key === prevKey)
+                            targetIdx = (idx - 1 + allTabs.length) % allTabs.length;
+                          else if (e.key === 'Home') targetIdx = 0;
+                          else if (e.key === 'End') targetIdx = allTabs.length - 1;
+                          if (targetIdx !== null) {
+                            e.preventDefault();
+                            const nextRole = allTabs[targetIdx];
+                            if (nextRole !== selectedRole) {
+                              soundEngine.playPageTurn();
+                              setSelectedRole(nextRole);
+                            }
+                            const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                            buttons[targetIdx]?.focus();
+                          }
+                        }}
+                      >
+                        {(['ALL', ...distinctRoles] as const).map((role) => {
+                          const active = selectedRole === role;
+                          const label = role === 'ALL' ? copy.allRolesLabel : role;
+                          return (
+                            <button
+                              key={role}
+                              type="button"
+                              role="tab"
+                              tabIndex={active ? 0 : -1}
+                              aria-selected={active}
+                              onClick={() => {
+                                if (selectedRole !== role) {
+                                  soundEngine.playPageTurn();
+                                  setSelectedRole(role);
+                                }
+                              }}
+                              className={`relative inline-flex min-h-[40px] cursor-pointer items-center px-1 text-xs font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+                                active
+                                  ? 'text-neutral-950 dark:text-white'
+                                  : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-neutral-200'
+                              }`}
+                            >
+                              <span>{label}</span>
+                              {active && (
+                                <motion.span
+                                  layoutId="role-tab-underline"
+                                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                  className="absolute right-0 bottom-1.5 left-0 h-px bg-neutral-950 dark:bg-white"
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {(searchQuery.trim() !== '' || selectedRole !== 'ALL') && filteredMembers.length > 0 && (
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono text-neutral-600 tabular-nums dark:text-neutral-400">
+                      <span>{copy.filteredCountLabel(filteredMembers.length, members.length)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playPageTurn();
+                          setSearchQuery('');
+                          setSelectedRole('ALL');
+                        }}
+                        className="cursor-pointer underline decoration-neutral-400 underline-offset-4 transition-colors hover:text-neutral-950 dark:decoration-neutral-600 dark:hover:text-white"
+                      >
+                        {copy.clearFilterLabel}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {isLoading ? (
-                <motion.div
-                  animate={{ opacity: [0.4, 1, 0.4] }}
-                  transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-                  className="py-16 text-center font-mono text-xs tracking-widest text-neutral-500 uppercase"
-                >
-                  …
-                </motion.div>
+                <div className="space-y-4 py-10" aria-busy="true">
+                  {[0, 1, 2].map((row) => (
+                    <div
+                      key={row}
+                      className="flex items-center gap-4 border-b border-neutral-200/70 pb-4 dark:border-neutral-800/70"
+                    >
+                      <div className="h-14 w-14 animate-pulse rounded-full bg-neutral-200 dark:bg-neutral-800" />
+                      <div className="flex-1 space-y-2">
+                        <div className="h-5 w-40 animate-pulse bg-neutral-200 dark:bg-neutral-800" />
+                        <div className="h-3 w-28 animate-pulse bg-neutral-200/80 dark:bg-neutral-800/80" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               ) : members.length === 0 ? (
                 <motion.div
                   initial={false}
@@ -998,28 +1477,71 @@ export function ScrollArtifact({
                   className="mx-auto max-w-md py-14 text-center"
                 >
                   <h2 className="font-display text-2xl font-semibold text-neutral-900 dark:text-neutral-100">
-                    {copy.waitingSyncTitle}
+                    {hasError ? copy.syncErrorHint : copy.waitingSyncTitle}
                   </h2>
-                  <p className="mt-3 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-                    {copy.waitingSyncHint}
-                  </p>
+                  {!hasError && (
+                    <p className="mt-3 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+                      {copy.waitingSyncHint}
+                    </p>
+                  )}
+                  {hasError && onRefresh && (
+                    <PhysicalButton
+                      onClick={onRefresh}
+                      className="mt-5 inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-neutral-300 px-5 py-2 text-xs font-medium tracking-wider text-neutral-950 uppercase transition-colors hover:bg-neutral-950 hover:text-white dark:border-neutral-700 dark:text-white dark:hover:bg-white dark:hover:text-neutral-950"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                      <span className="relative z-10">{copy.retryLabel}</span>
+                    </PhysicalButton>
+                  )}
                 </motion.div>
+              ) : filteredMembers.length === 0 ? (
+                <div className="mx-auto max-w-md py-14 text-center">
+                  <h2 className="font-display text-2xl font-semibold text-neutral-900 dark:text-neutral-100">
+                    {copy.noMatchesTitle}
+                  </h2>
+                  <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">
+                    {copy.noMatchesHint}
+                  </p>
+                  <PhysicalButton
+                    onClick={() => {
+                      soundEngine.playPageTurn();
+                      setSearchQuery('');
+                      setSelectedRole('ALL');
+                    }}
+                    className="mt-5 inline-flex min-h-[40px] cursor-pointer items-center border border-neutral-300 px-5 py-2 text-xs font-medium tracking-wider text-neutral-950 uppercase transition-colors hover:bg-neutral-950 hover:text-white dark:border-neutral-700 dark:text-white dark:hover:bg-white dark:hover:text-neutral-950"
+                  >
+                    <span className="relative z-10">{copy.clearFilterLabel}</span>
+                  </PhysicalButton>
+                </div>
               ) : (
                 <ul className="divide-y divide-neutral-200 pt-2 dark:divide-neutral-800/90">
-                  {members.map((member, index) => {
+                  {filteredMembers.map((member, index) => {
                     const year = formatYear(member.joinedAt);
+                    const fullJoinedDate = formatFullDate(member.joinedAt, lang);
+                    const originalIdx = members.indexOf(member);
+                    const rankNumber = originalIdx >= 0 ? originalIdx + 1 : index + 1;
+                    const isLeader = rankNumber === 1 && selectedRole === 'ALL' && !searchQuery.trim();
                     return (
                       <RosterMemberRow
                         key={member.id}
                         member={member}
                         index={index}
+                        rankNumber={rankNumber}
+                        isLeader={isLeader}
                         isOpen={isOpen}
                         isRtl={isRtl}
                         isCopied={copiedId === member.id}
+                        isExpanded={expandedId === member.id}
                         sinceText={year ? copy.sinceLabel(year) : ''}
+                        fullJoinedDate={fullJoinedDate}
+                        joinedDateLabel={copy.joinedDateLabel}
+                        ranksLabel={copy.ranksLabel}
                         copiedLabel={copy.copiedLabel}
                         copyUsernameHint={copy.copyUsernameHint}
+                        expandDetailsLabel={copy.expandDetailsLabel}
+                        collapseDetailsLabel={copy.collapseDetailsLabel}
                         onCopy={(m) => void handleCopyUsername(m)}
+                        onToggleExpand={handleToggleExpand}
                       />
                     );
                   })}
@@ -1032,24 +1554,42 @@ export function ScrollArtifact({
                 transition={{ duration: 0.55, delay: isOpen ? 0.72 : 0, ease: [0.22, 1, 0.36, 1] }}
                 className="mt-8 flex flex-col items-center border-t border-neutral-200 pt-8 text-center dark:border-neutral-800"
               >
-                <p className="text-xs tracking-wide text-neutral-500 dark:text-neutral-400">
+                <p className="text-xs tracking-wide text-neutral-600 dark:text-neutral-400">
                   {copy.discordInviteLabel}
                 </p>
-                <PhysicalLink
-                  href="https://discord.gg/zFkbjJKj4"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  dir="ltr"
-                  magneticStrength={3}
-                  tiltStrength={8}
-                  hapticMs={8}
-                  className="mt-3 inline-flex min-h-[44px] max-w-full items-center justify-center gap-2 whitespace-nowrap border border-neutral-300 px-4 py-2.5 font-mono text-[11px] tracking-normal text-neutral-900 transition-colors duration-150 hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-100 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white sm:px-5 sm:py-3 sm:text-xs sm:tracking-wider"
-                >
-                  <span className="relative z-10 truncate">
-                    <span className="hidden sm:inline">https://</span>discord.gg/zFkbjJKj4
-                  </span>
-                  <ArrowUpRight className="relative z-10 h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </PhysicalLink>
+                <div className="mt-3 flex max-w-full items-center gap-2">
+                  <PhysicalLink
+                    href="https://discord.gg/zFkbjJKj4"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    dir="ltr"
+                    magneticStrength={3}
+                    tiltStrength={8}
+                    hapticMs={8}
+                    className="inline-flex min-h-[44px] max-w-full items-center justify-center gap-2 whitespace-nowrap border border-neutral-300 px-4 py-2.5 font-mono text-[11px] tracking-normal text-neutral-900 transition-colors duration-150 hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-100 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white sm:px-5 sm:py-3 sm:text-xs sm:tracking-wider"
+                  >
+                    <span className="relative z-10 truncate">
+                      <span className="hidden sm:inline">https://</span>discord.gg/zFkbjJKj4
+                    </span>
+                    <ArrowUpRight className="relative z-10 h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </PhysicalLink>
+                  <PhysicalButton
+                    onClick={() => void handleCopyInvite()}
+                    magneticStrength={2.5}
+                    tiltStrength={8}
+                    hapticMs={8}
+                    soundMode="none"
+                    aria-label={copiedInvite ? copy.copiedLabel : copy.copyInviteLabel}
+                    title={copiedInvite ? copy.copiedLabel : copy.copyInviteLabel}
+                    className="inline-flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center border border-neutral-300 text-neutral-700 transition-colors duration-150 hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+                  >
+                    {copiedInvite ? (
+                      <Check className="relative z-10 h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="relative z-10 h-3.5 w-3.5" />
+                    )}
+                  </PhysicalButton>
+                </div>
               </motion.div>
             </div>
           </motion.div>
@@ -1074,7 +1614,7 @@ export function ScrollArtifact({
           className="group relative z-20 flex w-full cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
         >
           <ScrollFinial side="left" />
-          <div className="scroll-rod-bottom relative h-10 flex-1 overflow-hidden border-y border-neutral-400 shadow-[0_18px_38px_rgba(0,0,0,0.22)] transition-all duration-200 group-hover:brightness-105 dark:border-neutral-700 dark:shadow-[0_22px_48px_rgba(0,0,0,0.92)] sm:h-11">
+          <div className="scroll-rod-bottom relative flex h-10 flex-1 items-center justify-center overflow-hidden border-y border-neutral-400 shadow-[0_18px_38px_rgba(0,0,0,0.22)] transition-all duration-200 group-hover:brightness-105 dark:border-neutral-700 dark:shadow-[0_22px_48px_rgba(0,0,0,0.92)] sm:h-11">
             <motion.span
               aria-hidden="true"
               initial={false}
@@ -1090,6 +1630,11 @@ export function ScrollArtifact({
               style={{ backgroundImage: rodSheenBg }}
               className="pointer-events-none absolute inset-0 opacity-75"
             />
+            {isPullReady && isOpen && (
+              <span className="relative z-10 font-mono text-[10px] tracking-[0.22em] text-neutral-800 uppercase dark:text-neutral-200">
+                {copy.pullToCloseHint}
+              </span>
+            )}
           </div>
           <ScrollFinial side="right" />
         </motion.button>
@@ -1135,9 +1680,9 @@ export function ScrollArtifact({
             </div>
 
             <motion.p
-              animate={prefersReducedMotion ? undefined : { opacity: [0.65, 1, 0.65] }}
+              animate={prefersReducedMotion ? undefined : { opacity: [0.68, 1, 0.68] }}
               transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-              className="mt-4 text-xs font-medium tracking-[0.22em] text-neutral-600 uppercase dark:text-neutral-400"
+              className="mt-4 text-xs font-medium tracking-[0.22em] text-neutral-700 uppercase dark:text-neutral-400"
             >
               {copy.clickToOpen}
             </motion.p>
@@ -1148,10 +1693,37 @@ export function ScrollArtifact({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.45, delay: 0.92 } }}
             exit={{ opacity: 0, transition: { duration: 0.18 } }}
-            className="mt-6 text-center text-[11px] font-medium tracking-[0.22em] text-neutral-500 uppercase dark:text-neutral-400"
+            className="mt-6 text-center text-[11px] font-medium tracking-[0.2em] text-neutral-600 uppercase dark:text-neutral-400"
           >
             {copy.clickToCloseHint}
           </motion.p>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {isOpen && showBackToTop && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6"
+          >
+            <PhysicalButton
+              onClick={() => {
+                soundEngine.playPageTurn();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              magneticStrength={2}
+              tiltStrength={8}
+              hapticMs={6}
+              soundMode="none"
+              aria-label={copy.backToTopLabel}
+              title={copy.backToTopLabel}
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center border border-neutral-300 bg-white/90 text-neutral-800 shadow-sm backdrop-blur-xs transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/90 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+            >
+              <ArrowUp className="relative z-10 h-4 w-4" />
+            </PhysicalButton>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

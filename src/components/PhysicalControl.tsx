@@ -153,6 +153,7 @@ export function PhysicalButton({
   onPointerUp,
   onPointerLeave,
   onPointerCancel,
+  onKeyDown,
   type = 'button',
   ...rest
 }: PhysicalButtonProps) {
@@ -212,6 +213,13 @@ export function PhysicalButton({
       onPointerCancel={(e) => {
         reset();
         onPointerCancel?.(e);
+      }}
+      onKeyDown={(e) => {
+        if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+          triggerHaptic(hapticMs);
+          playSoundForMode(soundMode);
+        }
+        onKeyDown?.(e);
       }}
       onClick={onClick}
       className={`group relative overflow-hidden ${className}`}

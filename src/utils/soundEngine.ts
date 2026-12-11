@@ -19,6 +19,11 @@ class ArchivalSoundEngine {
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem('mafia-sound');
       this.muted = saved === 'off';
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.silenceMotionBed();
+        }
+      });
     }
   }
 
@@ -412,18 +417,29 @@ class ArchivalSoundEngine {
     this.playWoodKnock(ctx, dry, wet, ctx.currentTime, pitch, 0.075, 0.5);
   }
 
+  /** Crisp mechanical detent when pull drag crosses the open/close release threshold */
+  public playThresholdSnap(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    this.playWoodKnock(ctx, dry, wet, t, 220, 0.11, 0.72);
+    this.playWoodKnock(ctx, dry, wet, t + 0.018, 310, 0.075, 0.6);
+  }
+
   /** Wax clasp release + rich dual-layer parchment unroll + noir felt chord + rod settle */
   public playScrollUnfurl(): void {
     const graph = this.ensureGraph();
     if (!graph) return;
     const { ctx, dry, wet } = graph;
     this.ensureMotionBed(ctx, dry, wet);
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + (ctx.state === 'suspended' ? 0.018 : 0);
 
-    // 1. Wax clasp release
-    this.playWoodKnock(ctx, dry, wet, t, 125, 0.18, 0.65);
+    // 1. Crisp wax seal crack + clasp release
+    this.playWoodKnock(ctx, dry, wet, t, 125, 0.19, 0.72);
+    this.playWoodKnock(ctx, dry, wet, t + 0.028, 210, 0.08, 0.85);
 
-    // 2. Heavy vellum parchment unroll
+    // 2. Heavy vellum parchment unroll with gentle stereo breath
     const bodyNoise = ctx.createBufferSource();
     bodyNoise.buffer = this.getPaperBuffer(ctx);
     const bodyFilter = ctx.createBiquadFilter();
@@ -440,8 +456,17 @@ class ArchivalSoundEngine {
 
     bodyNoise.connect(bodyFilter);
     bodyFilter.connect(bodyGain);
-    bodyGain.connect(dry);
-    bodyGain.connect(wet);
+    if (typeof ctx.createStereoPanner === 'function') {
+      const bodyPan = ctx.createStereoPanner();
+      bodyPan.pan.setValueAtTime(-0.18, t + 0.04);
+      bodyPan.pan.linearRampToValueAtTime(0.12, t + 1.05);
+      bodyGain.connect(bodyPan);
+      bodyPan.connect(dry);
+      bodyPan.connect(wet);
+    } else {
+      bodyGain.connect(dry);
+      bodyGain.connect(wet);
+    }
     bodyNoise.start(t + 0.04, 0.15, 1.15);
 
     const airNoise = ctx.createBufferSource();
@@ -460,7 +485,15 @@ class ArchivalSoundEngine {
 
     airNoise.connect(airFilter);
     airFilter.connect(airGain);
-    airGain.connect(dry);
+    if (typeof ctx.createStereoPanner === 'function') {
+      const airPan = ctx.createStereoPanner();
+      airPan.pan.setValueAtTime(0.22, t + 0.06);
+      airPan.pan.linearRampToValueAtTime(-0.14, t + 1.0);
+      airGain.connect(airPan);
+      airPan.connect(dry);
+    } else {
+      airGain.connect(dry);
+    }
     airNoise.start(t + 0.06, 0.4, 1.05);
 
     // 3. Subtle noir felt-piano fifth shimmer underneath (D3 + A3)
@@ -477,7 +510,7 @@ class ArchivalSoundEngine {
     if (!graph) return;
     const { ctx, dry, wet } = graph;
     this.ensureMotionBed(ctx, dry, wet);
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + (ctx.state === 'suspended' ? 0.018 : 0);
 
     // 1. Soft bottom rod lift
     this.playWoodKnock(ctx, dry, wet, t, 148, 0.11, 0.35);
@@ -497,8 +530,17 @@ class ArchivalSoundEngine {
 
     bodyNoise.connect(bodyFilter);
     bodyFilter.connect(bodyGain);
-    bodyGain.connect(dry);
-    bodyGain.connect(wet);
+    if (typeof ctx.createStereoPanner === 'function') {
+      const bodyPan = ctx.createStereoPanner();
+      bodyPan.pan.setValueAtTime(0.15, t + 0.01);
+      bodyPan.pan.linearRampToValueAtTime(0, t + 0.74);
+      bodyGain.connect(bodyPan);
+      bodyPan.connect(dry);
+      bodyPan.connect(wet);
+    } else {
+      bodyGain.connect(dry);
+      bodyGain.connect(wet);
+    }
     bodyNoise.start(t + 0.01, 0.25, 0.82);
 
     const airNoise = ctx.createBufferSource();
@@ -525,6 +567,62 @@ class ArchivalSoundEngine {
 
     // 4. Settled clasp lock
     this.playWoodKnock(ctx, dry, wet, t + 0.68, 108, 0.17, 0.58);
+  }
+
+  /** Crisp ledger page rustle for rank filters & roster refresh */
+  public playPageTurn(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1100, t);
+    filter.frequency.exponentialRampToValueAtTime(1900, t + 0.11);
+    filter.Q.setValueAtTime(0.9, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.065, t + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dry);
+    gain.connect(wet);
+    src.start(t, Math.random() * 0.8, 0.18);
+  }
+
+  /** Delicate parchment fold + soft brass detent when expanding or collapsing a member dossier */
+  public playDossierFold(opening = true): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, opening ? 175 : 138, 0.065, 0.45);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(opening ? 950 : 1550, t);
+    filter.frequency.exponentialRampToValueAtTime(opening ? 1650 : 880, t + 0.14);
+    filter.Q.setValueAtTime(0.85, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.055, t + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dry);
+    gain.connect(wet);
+    src.start(t, Math.random() * 0.9, 0.19);
   }
 
   /** Warm muted felt-piano dyad when copying a member username */

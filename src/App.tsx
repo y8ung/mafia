@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
 import { PhysicalButton, triggerHaptic } from './components/PhysicalControl';
 import { ScrollArtifact } from './components/ScrollArtifact';
@@ -22,6 +22,9 @@ export default function App() {
   const [isOpen, setIsOpen] = useState(false);
   const [roster, setRoster] = useState<RosterPayload>(EMPTY_ROSTER);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => soundEngine.isMuted());
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('mafia-theme') : null;
     return saved === 'light' ? 'light' : 'dark';
@@ -45,21 +48,36 @@ export default function App() {
     const root = document.documentElement;
     root.lang = lang;
     root.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.title =
+      lang === 'ar' ? 'عائلة المافيا — السجل الرسمي' : 'Mafia Family — Official Registry';
     window.localStorage.setItem('mafia-lang', lang);
   }, [lang]);
 
-  const fetchSyncedMembers = useCallback(async () => {
+  const fetchSyncedMembers = useCallback(async (options?: { manual?: boolean }) => {
+    if (options?.manual) {
+      setIsRefreshing(true);
+    }
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
     try {
-      const res = await fetch(`${API_BASE}/api/members`);
-      if (!res.ok) return;
+      const res = await fetch(`${API_BASE}/api/members`, { signal: controller.signal });
+      if (!res.ok) {
+        setHasError(true);
+        return;
+      }
       const data = (await res.json()) as RosterPayload;
       if (Array.isArray(data.members)) {
         setRoster(data);
+        setHasError(false);
       }
     } catch {
-      // Keep current state if request fails
+      setHasError(true);
     } finally {
+      window.clearTimeout(timeoutId);
       setIsLoading(false);
+      if (options?.manual) {
+        setIsRefreshing(false);
+      }
     }
   }, []);
 
@@ -87,6 +105,51 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleToggleSound = useCallback(() => {
+    setIsMuted((prev) => {
+      const nextMuted = !prev;
+      soundEngine.setMuted(nextMuted);
+      if (!nextMuted) {
+        soundEngine.unlock();
+        soundEngine.playToggleSwitch(true);
+      }
+      return nextMuted;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable;
+      if (isTyping) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'm') {
+        e.preventDefault();
+        handleToggleSound();
+      } else if (key === 't') {
+        e.preventDefault();
+        setTheme((prev) => {
+          const next = prev === 'dark' ? 'light' : 'dark';
+          triggerHaptic(6);
+          soundEngine.playToggleSwitch(next === 'light');
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleToggleSound]);
+
+  const handleRefresh = () => {
+    soundEngine.playPageTurn();
+    void fetchSyncedMembers({ manual: true });
+  };
+
   const copy = getCopy(lang);
 
   return (
@@ -97,8 +160,26 @@ export default function App() {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed top-4 right-4 z-40 flex items-center gap-2 sm:top-6 sm:right-6"
+          className="fixed top-3 right-3 z-40 flex items-center gap-1.5 sm:top-6 sm:right-6 sm:gap-2"
         >
+          <PhysicalButton
+            magneticStrength={1.5}
+            tiltStrength={8}
+            hapticMs={6}
+            soundMode="none"
+            onClick={handleToggleSound}
+            aria-pressed={!isMuted}
+            aria-label={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
+            title={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center border border-neutral-300 bg-white/90 text-neutral-700 backdrop-blur-xs transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/90 dark:text-neutral-300 dark:hover:text-white dark:focus-visible:outline-white shrink-0"
+          >
+            {isMuted ? (
+              <VolumeX className="relative z-10 h-3.5 w-3.5 opacity-60" />
+            ) : (
+              <Volume2 className="relative z-10 h-3.5 w-3.5" />
+            )}
+          </PhysicalButton>
+
           <div
             role="group"
             aria-label="Language"
@@ -113,7 +194,7 @@ export default function App() {
                   tiltStrength={8}
                   hapticMs={6}
                   onClick={() => setLang(code)}
-                  className={`cursor-pointer px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
+                  className={`cursor-pointer px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 sm:px-3 ${
                     active
                       ? 'text-white dark:text-neutral-950'
                       : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -141,9 +222,10 @@ export default function App() {
               magneticStrength={1.5}
               tiltStrength={8}
               hapticMs={6}
+              soundMode="toggle-dark"
               onClick={() => setTheme('dark')}
               aria-label={copy.darkLabel}
-              className={`inline-flex cursor-pointer items-center gap-1.5 px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 sm:px-3 ${
                 theme === 'dark'
                   ? 'text-white dark:text-neutral-950'
                   : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -163,15 +245,16 @@ export default function App() {
               >
                 <Moon className="h-3.5 w-3.5" />
               </motion.span>
-              <span className="relative z-10">{copy.darkLabel}</span>
+              <span className="relative z-10 hidden sm:inline">{copy.darkLabel}</span>
             </PhysicalButton>
             <PhysicalButton
               magneticStrength={1.5}
               tiltStrength={8}
               hapticMs={6}
+              soundMode="toggle-bright"
               onClick={() => setTheme('light')}
               aria-label={copy.lightLabel}
-              className={`inline-flex cursor-pointer items-center gap-1.5 px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 sm:px-3 ${
                 theme === 'light'
                   ? 'text-white dark:text-neutral-950'
                   : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -191,7 +274,7 @@ export default function App() {
               >
                 <Sun className="h-3.5 w-3.5" />
               </motion.span>
-              <span className="relative z-10">{copy.lightLabel}</span>
+              <span className="relative z-10 hidden sm:inline">{copy.lightLabel}</span>
             </PhysicalButton>
           </div>
         </motion.div>
@@ -201,11 +284,15 @@ export default function App() {
             lang={lang}
             isOpen={isOpen}
             isLoading={isLoading}
+            isRefreshing={isRefreshing}
+            hasError={hasError}
+            syncedAt={roster.syncedAt}
             members={roster.members}
             inviteMemberCount={roster.inviteMemberCount}
             inviteOnlineCount={roster.inviteOnlineCount}
             onOpen={handleOpenScroll}
             onClose={handleCloseScroll}
+            onRefresh={handleRefresh}
           />
         </main>
       </div>
